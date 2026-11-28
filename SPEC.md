@@ -722,6 +722,65 @@ every paid call is in `summary_calls`, which the caps are checked against.
 
 ---
 
+## Decided — who can open the site
+
+The web app can be closed to a list of email addresses (`app/auth.py`,
+`app/routers/auth.py`). A visitor signs in with Google and is let in if the
+address Google vouches for is on the list. There are no accounts and no
+table: the database holds evidence and caches of it, and who is reading is
+neither. The answer travels in a signed cookie instead.
+
+**Unset means public.** The gate is configured only by variables on the web
+service, and with none of the five required ones set there is no gate at all:
+the site is public, as it is locally and in the tests. Every boot says which
+it is in the log. With some set and not others the app does not start,
+because a half-configured gate that started anyway would be an open site
+that its owner believes is closed.
+
+| Variable | Rule |
+|---|---|
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | The OAuth client from Google Cloud. Its authorized redirect URI must be `PUBLIC_URL` + `/auth/callback`. |
+| `ALLOWED_EMAILS` | Comma-separated. Case and surrounding spaces are ignored. Empty, or an entry that is not an address, stops the boot. |
+| `SESSION_SECRET` | Signs the session cookie. At least 32 characters. Changing it signs everyone out. |
+| `PUBLIC_URL` | The site's public origin, `https://…` with no path. The redirect URI is built from this and never from the request: behind Railway's edge the app sees plain http and a Host header the client chose. |
+| `SESSION_DAYS` | Optional, 7. How long a sign-in lasts. |
+
+- **The gate is a middleware in front of everything**: the API, the built
+  page, `/docs`, `/redoc` and `/openapi.json`. Open without signing in are
+  only `/healthz`, which Railway's health check calls with no cookie, and
+  `/auth/*`, which is how a visitor gets one.
+- **A page request is redirected** to `/auth/login?next=<where it was going>`.
+  **An API request gets 401** `{"error": "sign in", "login": "/auth/login"}`,
+  because a `fetch` cannot follow a redirect to Google; the page reads that
+  and goes to sign in itself, once (`frontend/src/lib/signin.ts`). `next` is
+  followed only if it is a path on this site.
+- **Sign-in is the OAuth code flow with OpenID Connect**, scope
+  `openid email`. `/auth/login` sends the visitor to Google with a random
+  `state` kept in a ten-minute cookie; `/auth/callback` checks the state,
+  trades the code at Google's token endpoint server-to-server, and reads the
+  ID token. The token's signature is not verified, because it came straight
+  from Google over TLS (OpenID Connect Core 3.1.3.7 allows this) and that
+  saves a dependency. Its claims are: `aud` is our client, `iss` is Google,
+  `exp` is ahead, `email_verified` is true, and `email` is on the list.
+- **An account that is not on the list gets a 403 page** with a link to try
+  another account. It is not sent back to Google automatically: Google
+  would return the same account at once and the browser would loop.
+  `/auth/logout` ends on a page of its own for the same reason.
+- **The session cookie** is the address and an expiry, signed with
+  HMAC-SHA256: HttpOnly, Secure, SameSite=Lax, and named with the `__Host-`
+  prefix so no sibling subdomain can set it. The list is checked again on
+  every request, so removing an address locks that person out on the next
+  deploy of the variable rather than when their cookie runs out.
+- **`X-Admin-Token` passes the gate**, so scripts that use the admin routes
+  keep working with no browser. Those routes still check the token
+  themselves.
+- **Nothing gated is cacheable by anyone else.** A few routes send
+  `Cache-Control: public` so browsers reuse the answer; with the gate on it
+  is rewritten to `private`, or a cache between the visitor and the app could
+  hand a signed-in answer to someone who never signed in.
+
+---
+
 ## Open
 
 - **Entity resolution.** Still the hardest part and most likely to sink it.

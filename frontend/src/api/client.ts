@@ -3,6 +3,7 @@ import type {
 } from "./types";
 import type { Filters } from "../state/filters";
 import { currentCity, withCity } from "../state/city";
+import { isSignInRefusal, sendToSignIn, SIGN_IN_STUCK } from "../lib/signin";
 
 const BASE: string = import.meta.env.VITE_API_BASE ?? "";
 
@@ -26,11 +27,37 @@ async function readDetail(res: Response): Promise<string> {
   return `${res.status} ${res.statusText}`.trim();
 }
 
+// Set once the page has left for the sign-in route, so the several requests
+// a screen makes at once send it there one time between them.
+let leaving = false;
+
+/** The site is closed to an allow-list and this visitor's session is gone
+ *  (lib/signin.ts). Leaves for the sign-in route and never settles, so the
+ *  screen keeps its loading state instead of flashing an error on the way
+ *  out; throws only if signing in was just tried and did not hold. */
+async function signIn(body: unknown): Promise<never> {
+  let store: Storage | null = null;
+  try {
+    store = window.sessionStorage;
+  } catch {
+    /* blocked; sendToSignIn copes without it */
+  }
+  leaving ||= sendToSignIn(body, {
+    now: Date.now(), here: window.location, store, go: (url) => window.location.assign(url),
+  });
+  if (!leaving) throw new ApiError(SIGN_IN_STUCK, 401);
+  return new Promise<never>(() => {});
+}
+
 // Every read is one city's, so the city goes on here, once, and no caller
 // can forget it (state/city.ts). The landing page reads several cities at
 // once and names each one.
 async function get<T>(path: string, signal?: AbortSignal, city: string = currentCity()): Promise<T> {
   const res = await fetch(BASE + withCity(path, city), { signal, headers: { Accept: "application/json" } });
+  if (res.status === 401) {
+    const body: unknown = await res.clone().json().catch(() => null);
+    if (isSignInRefusal(res.status, body)) return signIn(body);
+  }
   if (!res.ok) throw new ApiError(await readDetail(res), res.status);
   return (await res.json()) as T;
 }

@@ -11,6 +11,7 @@ defaulting an editable surface to open is how a personal project becomes
 someone else's.
 """
 
+import hmac
 import os
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException
@@ -28,12 +29,25 @@ router = APIRouter(prefix="/api/admin")
 ADMIN_TOKEN = os.environ.get("ADMIN_TOKEN")
 
 
+def token_matches(value: Optional[str]) -> bool:
+    """Is this the admin token? Never when none is configured.
+
+    compare_digest rather than ==, so the time the answer takes does not say
+    how many leading characters of a guess were right. Both sides are
+    encoded first because compare_digest refuses a str that is not ASCII,
+    and a header can carry one.
+    """
+    if not ADMIN_TOKEN or value is None:
+        return False
+    return hmac.compare_digest(value.encode("utf-8"), ADMIN_TOKEN.encode("utf-8"))
+
+
 def require_token(x_admin_token: Annotated[Optional[str], Header()] = None):
     if not ADMIN_TOKEN:
         raise HTTPException(
             status_code=503,
             detail="admin endpoints are disabled (ADMIN_TOKEN is not set)")
-    if x_admin_token != ADMIN_TOKEN:
+    if not token_matches(x_admin_token):
         raise HTTPException(status_code=401, detail="bad or missing X-Admin-Token")
 
 

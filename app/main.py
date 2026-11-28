@@ -28,7 +28,9 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
+from . import auth
 from .db import PoolTimeout, close_pool, open_pool
+from .routers import auth as auth_routes
 from .routers import admin, extraction, feed, ledger, public, restaurants, search
 
 # uvicorn configures this logger, so a line here lands in the Railway log.
@@ -54,6 +56,12 @@ async def lifespan(app: FastAPI):
     # Fail at boot rather than on the first request, so a bad DATABASE_URL is
     # a crashed deploy instead of a site that 500s under load.
     open_pool()
+    # Said at every boot, because an unset gate is a public site and that
+    # should never be a surprise found from outside (app/auth.py).
+    if auth.CONFIG:
+        log.info("sign-in gate: ON for %d allowed address(es)", len(auth.CONFIG.allowed))
+    else:
+        log.warning("sign-in gate: OFF, the site is public (its variables are not set)")
     yield
     close_pool()
 
@@ -64,6 +72,14 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
+
+# The middleware added last is the outermost, so a request meets CORS, then
+# gzip, then the sign-in gate, then the routes. The gate is innermost on
+# purpose: CORS answers a preflight itself, which carries no cookie and so
+# could never pass the gate, and it puts its headers on the gate's 401, which
+# a page on another origin could not otherwise read. With its variables unset
+# the gate passes everything through (app/auth.py).
+app.add_middleware(auth.SignInGate)
 
 # Wide open by default because the API is read-only and public; the admin
 # router has its own token. Narrow it with CORS_ORIGINS when a real frontend
@@ -119,6 +135,7 @@ def database_error(request: Request, exc: psycopg2.Error):
                                  "hint": hint})
 
 
+app.include_router(auth_routes.router)
 app.include_router(public.router)
 app.include_router(ledger.router)
 app.include_router(feed.router)
