@@ -748,7 +748,17 @@ that its owner believes is closed.
 - **The gate is a middleware in front of everything**: the API, the built
   page, `/docs`, `/redoc` and `/openapi.json`. Open without signing in are
   only `/healthz`, which Railway's health check calls with no cookie, and
-  `/auth/*`, which is how a visitor gets one.
+  `/auth/login`, `/auth/callback` and `/auth/logout`, which are how a
+  visitor gets one. Those four exact paths, not everything beneath them: the
+  page is a static mount that resolves dot segments, so an open `/auth/`
+  prefix would serve `/auth/../index.html` to anyone.
+- **Sign-in happens on `PUBLIC_URL`'s hostname only.** Google returns
+  there, and a cookie set on any other hostname the service answers on is
+  never sent to it. So a request on another hostname is redirected to the
+  same path on `PUBLIC_URL` before anything else (an API request gets the
+  401 with the absolute login address). The redirect goes to `PUBLIC_URL`
+  and never to anything the request named. `/healthz` and a request with
+  the admin token are answered on any hostname.
 - **A page request is redirected** to `/auth/login?next=<where it was going>`.
   **An API request gets 401** `{"error": "sign in", "login": "/auth/login"}`,
   because a `fetch` cannot follow a redirect to Google; the page reads that
@@ -756,7 +766,9 @@ that its owner believes is closed.
   followed only if it is a path on this site.
 - **Sign-in is the OAuth code flow with OpenID Connect**, scope
   `openid email`. `/auth/login` sends the visitor to Google with a random
-  `state` kept in a ten-minute cookie; `/auth/callback` checks the state,
+  `state` kept in a ten-minute cookie of its own, so tabs signing in side by
+  side all finish (at most five at once per browser; the oldest gives way).
+  `/auth/callback` checks the state and spends only the cookie it matches,
   trades the code at Google's token endpoint server-to-server, and reads the
   ID token. The token's signature is not verified, because it came straight
   from Google over TLS (OpenID Connect Core 3.1.3.7 allows this) and that

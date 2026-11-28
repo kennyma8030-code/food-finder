@@ -3,7 +3,7 @@ import type {
 } from "./types";
 import type { Filters } from "../state/filters";
 import { currentCity, withCity } from "../state/city";
-import { isSignInRefusal, sendToSignIn, SIGN_IN_STUCK } from "../lib/signin";
+import { Departure, isSignInRefusal, sendToSignIn, SIGN_IN_NEEDED, SIGN_IN_STUCK } from "../lib/signin";
 
 const BASE: string = import.meta.env.VITE_API_BASE ?? "";
 
@@ -27,26 +27,44 @@ async function readDetail(res: Response): Promise<string> {
   return `${res.status} ${res.statusText}`.trim();
 }
 
-// Set once the page has left for the sign-in route, so the several requests
-// a screen makes at once send it there one time between them.
-let leaving = false;
+// One trip to the sign-in route between the several requests a screen makes
+// at once, and the way back from it (lib/signin.ts, Departure).
+const trip = new Departure();
+// Long enough for a slow navigation to replace the page, after which
+// nothing here runs; short enough that one which never happens is not a
+// screen that loads forever.
+const LEAVE_MS = 20_000;
+const cameBack = () => trip.back(new ApiError(SIGN_IN_NEEDED, 401));
 
-/** The site is closed to an allow-list and this visitor's session is gone
- *  (lib/signin.ts). Leaves for the sign-in route and never settles, so the
- *  screen keeps its loading state instead of flashing an error on the way
- *  out; throws only if signing in was just tried and did not hold. */
-async function signIn(body: unknown): Promise<never> {
-  let store: Storage | null = null;
-  try {
-    store = window.sessionStorage;
-  } catch {
-    /* blocked; sendToSignIn copes without it */
-  }
-  leaving ||= sendToSignIn(body, {
-    now: Date.now(), here: window.location, store, go: (url) => window.location.assign(url),
+// A page restored from the back/forward cache is this same page, timers
+// frozen and requests still waiting, shown again after the visitor backed
+// out of Google. Failing those requests also empties them from the memo
+// below, which never keeps a failure.
+if (typeof window !== "undefined") {
+  window.addEventListener("pageshow", (e) => {
+    if (e.persisted) cameBack();
   });
-  if (!leaving) throw new ApiError(SIGN_IN_STUCK, 401);
-  return new Promise<never>(() => {});
+}
+
+/** The site is closed to an allow-list and this visitor's session is gone.
+ *  Leaves for the sign-in route and waits, so the screen keeps its loading
+ *  state instead of flashing an error on the way out; fails at once if
+ *  signing in was just tried and did not hold. */
+async function signIn(body: unknown): Promise<never> {
+  if (!trip.leaving) {
+    let store: Storage | null = null;
+    try {
+      store = window.sessionStorage;
+    } catch {
+      /* blocked; sendToSignIn copes without it */
+    }
+    trip.leaving = sendToSignIn(body, {
+      now: Date.now(), here: window.location, store, go: (url) => window.location.assign(url),
+    });
+    if (!trip.leaving) throw new ApiError(SIGN_IN_STUCK, 401);
+    window.setTimeout(cameBack, LEAVE_MS);
+  }
+  return trip.wait();
 }
 
 // Every read is one city's, so the city goes on here, once, and no caller

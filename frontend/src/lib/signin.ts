@@ -18,6 +18,7 @@ const MARK = "nyceats.signin";
 // spin between here and Google for as long as the tab is open.
 const QUIET_MS = 30_000;
 
+export const SIGN_IN_NEEDED = "You need to sign in to see this. Open /auth/login.";
 export const SIGN_IN_STUCK = "You need to sign in, and signing in did not hold. Open /auth/login to try again.";
 
 /** Is this the gate's refusal, and not some route's own 401? */
@@ -58,4 +59,33 @@ export function sendToSignIn(body: unknown, env: SignInEnv): boolean {
   }
   env.go(signInUrl(body, env.here));
   return true;
+}
+
+/**
+ * The page's trip to the sign-in route, and the requests waiting on it.
+ *
+ * A request that was told to sign in has nothing to give its caller, and
+ * the page is about to be replaced, so it waits instead of failing: the
+ * screen keeps its loading state on the way out. But the page is not always
+ * replaced for good. A visitor who backs out of Google gets this same page
+ * back from the browser's back/forward cache with every such request still
+ * waiting, and a navigation can simply not happen. `back` is for both: it
+ * fails everything that was waiting, so each view shows an error it can be
+ * retried from, and lets the next refusal start a new trip.
+ */
+export class Departure {
+  leaving = false;
+  private waiting = new Set<(reason: Error) => void>();
+
+  /** Pending until `back`; then rejected with its reason. */
+  wait(): Promise<never> {
+    return new Promise<never>((_, reject) => this.waiting.add(reject));
+  }
+
+  back(reason: Error): void {
+    this.leaving = false;
+    const waiting = [...this.waiting];
+    this.waiting.clear();
+    waiting.forEach((reject) => reject(reason));
+  }
 }

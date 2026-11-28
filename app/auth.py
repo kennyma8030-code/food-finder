@@ -45,13 +45,19 @@ MIN_SECRET = 32
 # has Path=/ and names no Domain, so a sibling subdomain of the host (every
 # Railway site shares one) cannot plant a session or a sign-in state here.
 SESSION_COOKIE = "__Host-nyceats_session"
-STATE_COOKIE = "__Host-nyceats_signin"
+# One cookie per sign-in under way, named for its state (state_cookie), so
+# two tabs signing in at once do not overwrite each other.
+STATE_COOKIE = "__Host-nyceats_signin_"
 
 LOGIN_PATH = "/auth/login"
-# Railway's health check (railway.web.json) carries no cookie, and the
-# sign-in routes are how a visitor gets one.
-OPEN_PATHS = ("/healthz",)
-OPEN_PREFIX = "/auth/"
+# Railway's health check (railway.web.json) carries no cookie and does not
+# call the public hostname, so it is open on any host.
+HEALTH_PATH = "/healthz"
+# The sign-in routes are how a visitor gets a cookie. These exact paths and
+# nothing else: the static mount at / resolves dot segments, so opening
+# everything under /auth/ would open /auth/../index.html, which is the page.
+# A trailing slash is not one of them; it is gated like any other path.
+OPEN_PATHS = frozenset({"/auth/login", "/auth/callback", "/auth/logout"})
 
 NO_STORE = {"Cache-Control": "no-store"}
 
@@ -72,6 +78,15 @@ class Config:
     @property
     def redirect_uri(self) -> str:
         return self.public_url + "/auth/callback"
+
+    @property
+    def scheme(self) -> str:
+        return self.public_url.split("://", 1)[0]
+
+    @property
+    def public_host(self) -> str:
+        """PUBLIC_URL's host as a Host header spells it, default port dropped."""
+        return _host(self.public_url.split("://", 1)[1], self.scheme)
 
 
 def load(env: Mapping[str, str]) -> Optional[Config]:
@@ -110,9 +125,15 @@ def load(env: Mapping[str, str]) -> Optional[Config]:
         raise ConfigError("ALLOWED_EMAILS has entries that are not email addresses: " + ", ".join(odd))
 
     public_url = values["PUBLIC_URL"].rstrip("/")
-    parts = urlsplit(public_url)
-    local = parts.hostname in ("localhost", "127.0.0.1")
-    if (parts.scheme not in ("https", "http") or not parts.netloc or parts.path or parts.query
+    try:
+        parts = urlsplit(public_url)
+        local = parts.hostname in ("localhost", "127.0.0.1")
+        well_formed = bool(parts.hostname) and (parts.port or 1) > 0 and not parts.username
+    except ValueError:
+        # urlsplit refuses some spellings outright (an unclosed bracket, a
+        # port that is not a number); that is a bad PUBLIC_URL like any other.
+        parts, local, well_formed = None, False, False
+    if (not well_formed or parts.scheme not in ("https", "http") or parts.path or parts.query
             or parts.fragment or (parts.scheme == "http" and not local)):
         # The cookies are Secure, so a plain-http origin could never keep one
         # (browsers make an exception for localhost).
@@ -220,6 +241,32 @@ def safe_next(target: Optional[str]) -> str:
     return target
 
 
+def _host(netloc: str, scheme: str) -> str:
+    netloc = netloc.strip().lower()
+    default = ":443" if scheme == "https" else ":80"
+    return netloc[:-len(default)] if netloc.endswith(default) else netloc
+
+
+def on_public_host(config: Config, headers) -> bool:
+    """Did this request come in under PUBLIC_URL's hostname?
+
+    A sign-in can only finish there: Google returns to PUBLIC_URL, and the
+    cookies set on any other hostname of the site are not sent to it. This
+    is a convenience and not a defence, so a proxy's X-Forwarded-Host is
+    believed as readily as Host. A client that forges either only spares
+    itself the redirect to the right host, and if a proxy ever rewrote Host
+    the forwarded one is what keeps that redirect from looping forever.
+    """
+    seen = [headers.get("host"), (headers.get("x-forwarded-host") or "").split(",")[0]]
+    return any(_host(h, config.scheme) == config.public_host for h in seen if h)
+
+
+def state_cookie(state: str) -> str:
+    """The name of the cookie that holds one sign-in attempt. A digest, so
+    whatever arrives as `state` in a callback makes a legal cookie name."""
+    return STATE_COOKIE + hashlib.sha256(state.encode("utf-8")).hexdigest()[:16]
+
+
 def cookie_attrs() -> dict:
     """What both cookies share. Lax, not Strict: the browser has to send the
     cookie on the redirect back from Google and on a link followed from
@@ -266,38 +313,77 @@ class SignInGate:
             await self.app(scope, receive, send)
             return
 
+        # The path the router will match, which the server has already
+        # percent-decoded: /auth/%2e%2e/x arrives here as /auth/../x. It is
+        # compared whole, never by prefix, so no spelling of another path
+        # can pass for an open one.
         path = scope["path"]
-        if path in OPEN_PATHS or path.startswith(OPEN_PREFIX):
+        if path == HEALTH_PATH:
             await self.app(scope, receive, send)
             return
 
         conn = HTTPConnection(scope)
         # Scripts that hold the admin token (the alias queue, the image
-        # refresh) have no browser to sign in with. The routes they call
-        # still check the token themselves (app/routers/admin.py).
-        if (admin.token_matches(conn.headers.get("x-admin-token"))
-                or allowed(config, read_session(config, conn.cookies.get(SESSION_COOKIE)))):
+        # refresh) have no browser to sign in with, and may call any
+        # hostname the service answers on. The routes they call still check
+        # the token themselves (app/routers/admin.py).
+        if admin.token_matches(conn.headers.get("x-admin-token")):
             await self.app(scope, receive, _send_private(send))
             return
 
+        target = self._target(scope)
+        if not on_public_host(config, conn.headers):
+            # Only ever to PUBLIC_URL, never to anything the request named.
+            await self._refuse(scope, receive, send, config.public_url + LOGIN_PATH,
+                               config.public_url + target)
+            return
+
+        if path in OPEN_PATHS:
+            await self.app(scope, receive, send)
+            return
+
+        if allowed(config, read_session(config, conn.cookies.get(SESSION_COOKIE))):
+            await self.app(scope, receive, _send_private(send))
+            return
+
+        await self._refuse(scope, receive, send, LOGIN_PATH,
+                           LOGIN_PATH + "?next=" + quote(safe_next(target), safe=""))
+
+    @staticmethod
+    def _target(scope) -> str:
+        """The path and query as the client spelled them."""
+        raw = scope.get("raw_path")
+        target = raw.decode("latin-1") if raw else quote(scope["path"])
+        if not target.startswith("/"):
+            # Not a path (`OPTIONS *`, say). It is appended to PUBLIC_URL for
+            # a visitor on the wrong host, and `https://site` + `@other.host`
+            # would be a link to the other host.
+            target = "/"
+        if scope.get("query_string"):
+            target += "?" + scope["query_string"].decode("latin-1")
+        return target
+
+    @staticmethod
+    async def _refuse(scope, receive, send, login: str, location: str):
+        """Turn a request away: JSON for the API, a redirect for a page.
+
+        Which one is only a matter of what the caller can use, so an odd
+        spelling that lands on the wrong side of it gets the other refusal,
+        not a way in.
+        """
         if scope["type"] == "websocket":
             # There are no websocket routes; this only makes sure adding one
             # later does not open a way around the gate.
             await send({"type": "websocket.close", "code": 1008})
             return
 
-        if _is_api(path):
+        if _is_api(scope["path"]):
             # JSON, not a redirect: fetch() would follow a 302 to Google and
             # fail on CORS with nothing the page could act on.
-            response = JSONResponse({"error": "sign in", "login": LOGIN_PATH},
+            response = JSONResponse({"error": "sign in", "login": login},
                                     status_code=401, headers=NO_STORE)
         else:
-            raw = scope.get("raw_path")
-            target = raw.decode("latin-1") if raw else quote(path)
-            if scope.get("query_string"):
-                target += "?" + scope["query_string"].decode("latin-1")
-            response = RedirectResponse(LOGIN_PATH + "?next=" + quote(safe_next(target), safe=""),
-                                        status_code=302, headers=NO_STORE)
+            response = RedirectResponse(location, status_code=302, headers=NO_STORE)
         await response(scope, receive, send)
 
 

@@ -2,7 +2,7 @@
 // not round and round. Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isSignInRefusal, sendToSignIn, signInUrl, type SignInEnv } from "../src/lib/signin.ts";
+import { Departure, isSignInRefusal, sendToSignIn, signInUrl, type SignInEnv } from "../src/lib/signin.ts";
 
 const refusal = { error: "sign in", login: "/auth/login" };
 const here = { pathname: "/", search: "?subreddit=FoodNYC&place=katzs delicatessen" };
@@ -60,4 +60,25 @@ test("blocked or missing storage does not stop the first trip", () => {
   assert.equal(blocked.went.length, 1);
   const none = env(5_000_000, undefined, null);
   assert.equal(sendToSignIn(refusal, none.e), true);
+});
+
+test("requests waiting on a trip fail when the page comes back, and a new trip can start", async () => {
+  const trip = new Departure();
+  trip.leaving = true;
+  const settled: string[] = [];
+  const waiting = [trip.wait(), trip.wait()].map((p) => p.catch((e: Error) => void settled.push(e.message)));
+  // Still waiting: nothing has settled them, however long the page sits.
+  await new Promise((r) => setTimeout(r, 5));
+  assert.deepEqual(settled, []);
+  // Restored from the back/forward cache after backing out of Google.
+  trip.back(new Error("sign in"));
+  await Promise.all(waiting);
+  assert.deepEqual(settled, ["sign in", "sign in"]);
+  assert.equal(trip.leaving, false);
+  // Coming back twice fails nothing twice, and a later wait is a new one.
+  trip.back(new Error("again"));
+  assert.deepEqual(settled, ["sign in", "sign in"]);
+  const next = trip.wait().catch((e: Error) => e.message);
+  trip.back(new Error("later"));
+  assert.equal(await next, "later");
 });

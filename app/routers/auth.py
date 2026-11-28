@@ -37,6 +37,10 @@ AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 ISSUERS = ("https://accounts.google.com", "accounts.google.com")
 STATE_SECONDS = 600
+# Sign-ins one browser may have under way at once: enough for a restored
+# window's worth of tabs, few enough that abandoned attempts cannot pile up
+# cookies until the server refuses the request for its header size.
+MAX_PENDING = 5
 TOKEN_TIMEOUT = 10
 
 SIGN_IN = '<a href="/auth/login">Sign in</a>'
@@ -66,10 +70,13 @@ def page(status: int, message: str, link: str = "") -> HTMLResponse:
     return HTMLResponse(html, status_code=status, headers=auth.NO_STORE)
 
 
-def finish(response, clear_state: bool = True):
-    """The state is for one attempt, so it goes whether that attempt worked."""
-    if clear_state:
-        response.delete_cookie(auth.STATE_COOKIE, **auth.cookie_attrs())
+def finish(response, spent: Optional[str] = None):
+    """Clear the cookie of the attempt this callback belonged to, whether it
+    worked or not: a state is for one try. Only that one. A callback whose
+    state matched nothing leaves every cookie alone, because the attempts
+    they hold are someone's sign-in still under way in another tab."""
+    if spent:
+        response.delete_cookie(spent, **auth.cookie_attrs())
     return response
 
 
@@ -126,7 +133,7 @@ def token_is_ours(config: auth.Config, claims: dict) -> bool:
 
 
 @router.get("/login")
-def login(config: Gate, next_path: Annotated[Optional[str], Query(alias="next")] = None,
+def login(request: Request, config: Gate, next_path: Annotated[Optional[str], Query(alias="next")] = None,
           switch: bool = False):
     """Send the visitor to Google, remembering where they were going.
 
@@ -141,48 +148,68 @@ def login(config: Gate, next_path: Annotated[Optional[str], Query(alias="next")]
         params["prompt"] = "select_account"
     response = RedirectResponse(AUTHORIZE_URL + "?" + urlencode(params), status_code=302,
                                 headers=auth.NO_STORE)
-    # The state comes back in Google's redirect and must match this cookie,
-    # which only the browser that started here holds: that is what stops a
-    # sign-in someone else began from being finished in this browser.
-    remembered = auth._b64(json.dumps({"state": state, "next": auth.safe_next(next_path)}).encode("utf-8"))
-    response.set_cookie(auth.STATE_COOKIE, remembered, max_age=STATE_SECONDS, **auth.cookie_attrs())
+    # The state comes back in Google's redirect and must match a cookie that
+    # only the browser that started here holds: that is what stops a sign-in
+    # someone else began from being finished in this browser. Each attempt
+    # has a cookie of its own, so tabs signing in side by side all finish.
+    pending = sorted((started_at(value), name) for name, value in request.cookies.items()
+                     if name.startswith(auth.STATE_COOKIE))
+    for _, name in pending[:max(0, len(pending) - (MAX_PENDING - 1))]:
+        response.delete_cookie(name, **auth.cookie_attrs())      # oldest first
+    value = auth._b64(json.dumps({"state": state, "next": auth.safe_next(next_path),
+                                  "at": int(time.time())}).encode("utf-8"))
+    response.set_cookie(auth.state_cookie(state), value, max_age=STATE_SECONDS,
+                        **auth.cookie_attrs())
     return response
 
 
-def remembered_state(request: Request):
-    """The (state, next) the login step left in its cookie, or (None, "/")."""
+def started_at(value: str) -> float:
+    """When the attempt in a state cookie began; 0, the oldest there can be,
+    for one that does not say."""
     try:
-        data = json.loads(auth._unb64(request.cookies.get(auth.STATE_COOKIE) or ""))
-        state, target = data["state"], data["next"]
+        at = json.loads(auth._unb64(value))["at"]
+    except (ValueError, KeyError, TypeError):
+        return 0
+    return at if isinstance(at, (int, float)) and not isinstance(at, bool) else 0
+
+
+def remembered(request: Request, state: Optional[str]):
+    """The attempt this callback's state belongs to, as (cookie name, next),
+    or (None, "/") when this browser holds no such attempt."""
+    if not state:
+        return None, "/"
+    name = auth.state_cookie(state)
+    try:
+        data = json.loads(auth._unb64(request.cookies.get(name) or ""))
+        expected, target = data["state"], data["next"]
     except (ValueError, KeyError, TypeError):
         return None, "/"
-    if not isinstance(state, str) or not state or not isinstance(target, str):
+    if (not isinstance(expected, str) or not isinstance(target, str)
+            or not hmac.compare_digest(state.encode("utf-8"), expected.encode("utf-8"))):
         return None, "/"
     # Checked again on the way out: the cookie is not signed, and a path
     # that was safe to store is only safe to follow if it still is.
-    return state, auth.safe_next(target)
+    return name, auth.safe_next(target)
 
 
 @router.get("/callback")
 def callback(request: Request, config: Gate, code: Optional[str] = None,
              state: Optional[str] = None, error: Optional[str] = None):
     """Where Google sends the visitor back, with a code or a refusal."""
-    expected, target = remembered_state(request)
+    spent, target = remembered(request, state)
     if error:
         # They pressed Cancel at Google, or Google refused the request.
-        return finish(page(400, "Sign-in was not completed.", SIGN_IN))
-    if (not state or not expected
-            or not hmac.compare_digest(state.encode("utf-8"), expected.encode("utf-8"))):
-        return finish(page(400, "This sign-in link has expired or was not started in this browser.",
-                           SIGN_IN))
+        return finish(page(400, "Sign-in was not completed.", SIGN_IN), spent)
+    if not spent:
+        return page(400, "This sign-in link has expired or was not started in this browser.", SIGN_IN)
     if not code:
-        return finish(page(400, "Sign-in was not completed.", SIGN_IN))
+        return finish(page(400, "Sign-in was not completed.", SIGN_IN), spent)
 
     claims = exchange(config, code)
     if claims is None or not token_is_ours(config, claims):
         if claims is not None:
             log.error("sign-in: id_token failed its checks (aud, iss or exp)")
-        return finish(page(502, "Google sign-in did not work just now.", SIGN_IN))
+        return finish(page(502, "Google sign-in did not work just now.", SIGN_IN), spent)
 
     email = claims.get("email")
     email = email.lower() if isinstance(email, str) else None
@@ -192,13 +219,13 @@ def callback(request: Request, config: Gate, code: Optional[str] = None,
         log.warning("sign-in: refused %s", email or "a token with no email")
         # A page with a link, not a redirect to /auth/login: Google would
         # answer with the same account at once and the browser would loop.
-        return finish(page(403, "This Google account is not allowed to open this site.", SWITCH))
+        return finish(page(403, "This Google account is not allowed to open this site.", SWITCH), spent)
 
     response = RedirectResponse(target, status_code=302, headers=auth.NO_STORE)
     response.set_cookie(auth.SESSION_COOKIE, auth.sign_session(config, email),
                         max_age=config.session_seconds, **auth.cookie_attrs())
     log.info("sign-in: %s", email)
-    return finish(response)
+    return finish(response, spent)
 
 
 @router.get("/logout")

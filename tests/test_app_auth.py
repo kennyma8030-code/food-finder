@@ -9,6 +9,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
 import unittest
 from unittest import mock
@@ -18,6 +19,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.testclient import TestClient
 
 from fakes import ROOT  # (puts the repo root on sys.path)
@@ -110,6 +112,10 @@ class Gated(unittest.TestCase):
     def signed_in(self):
         return auth.SESSION_COOKIE in self.client.cookies
 
+    def pending(self):
+        """The sign-ins this browser has under way, by cookie name."""
+        return sorted(c.name for c in self.client.cookies.jar if c.name.startswith(auth.STATE_COOKIE))
+
     def refused(self, r, status):
         self.assertEqual(r.status_code, status)
         self.assertFalse(self.signed_in())
@@ -138,9 +144,11 @@ class Gated(unittest.TestCase):
         self.assertEqual(self.client.get("/healthz").json(), {"status": "ok"})
         self.assertEqual(self.client.get("/auth/login").status_code, 302)
         self.assertEqual(self.client.get("/auth/logout").status_code, 200)
-        # Only those: a path that merely starts the same way is gated.
-        self.assertEqual(self.client.get("/healthz/x").status_code, 302)
-        self.assertEqual(self.client.get("/authx").status_code, 302)
+        # Only those, exactly: nothing that merely starts the same way, and
+        # not the same path with a slash after it.
+        for path in ("/healthz/x", "/healthz/", "/authx", "/auth", "/auth/", "/auth/x", "/auth/login/",
+                     "/auth/login/x", "/auth/logout/", "/auth/callback/", "/auth/Login"):
+            self.assertEqual(self.client.get(path).status_code, 302, path)
 
     def test_a_request_that_looks_like_another_site_is_not_remembered(self):
         # A client library will not send this path, so the gate is called as
@@ -152,7 +160,7 @@ class Gated(unittest.TestCase):
 
         async def call(raw):
             scope = {"type": "http", "method": "GET", "path": raw.decode(), "raw_path": raw,
-                     "query_string": b"", "headers": []}
+                     "query_string": b"", "headers": [(b"host", b"eats.example")]}
             await auth.SignInGate(None)(scope, None, send)
 
         for raw in (b"//evil.com/x", b"/\\evil.com"):
@@ -178,8 +186,7 @@ class Gated(unittest.TestCase):
     # -- signing in
 
     def test_login_sends_the_visitor_to_google_with_the_configured_redirect(self):
-        # A Host the client chose must not reach Google as the redirect.
-        r = self.client.get("/auth/login", headers={"Host": "evil.example"})
+        r = self.client.get("/auth/login")
         url = urlsplit(r.headers["location"])
         q = {k: v[0] for k, v in parse_qs(url.query).items()}
         self.assertEqual(url.scheme + "://" + url.netloc + url.path, auth_routes.AUTHORIZE_URL)
@@ -211,7 +218,7 @@ class Gated(unittest.TestCase):
         for attr in ("httponly", "secure", "samesite=lax", "path=/", f"max-age={7 * 86400}"):
             self.assertIn(attr, session)
         # The state is spent, and the site opens.
-        self.assertNotIn(auth.STATE_COOKIE, self.client.cookies)
+        self.assertEqual(self.pending(), [])
         self.assertEqual(self.client.get("/api/ping").json(), {"ok": True})
         self.assertEqual(self.client.get("/anything").json(), {"page": "anything"})
         # The address was matched without case and is kept lowered.
@@ -241,8 +248,108 @@ class Gated(unittest.TestCase):
     def test_a_state_is_good_for_one_attempt(self):
         state = self.start()
         self.assertEqual(self.finish(state)[0].status_code, 302)
-        self.client.cookies.clear()
         self.assertEqual(self.finish(state)[0].status_code, 400)
+
+    def test_tabs_signing_in_side_by_side_all_finish(self):
+        first = self.start("/one")
+        second = self.start("/two")
+        third = self.start("/three")
+        self.assertEqual(len(self.pending()), 3)
+        # In any order, each landing where its own tab was going, and each
+        # spending only its own state.
+        self.assertEqual(self.finish(second)[0].headers["location"], "/two")
+        self.assertEqual(self.pending(), sorted([auth.state_cookie(first), auth.state_cookie(third)]))
+        self.assertEqual(self.finish(first)[0].headers["location"], "/one")
+        self.assertEqual(self.finish(third)[0].headers["location"], "/three")
+        self.assertEqual(self.pending(), [])
+
+    def test_a_callback_for_no_attempt_leaves_the_others_alone(self):
+        mine = self.start("/mine")
+        with mock.patch.object(auth_routes.requests, "post") as post:
+            for params in ({"code": "c", "state": "someone-elses"}, {"code": "c"},
+                           {"error": "access_denied", "state": "someone-elses"}, {"error": "access_denied"}):
+                r = self.client.get("/auth/callback", params=params)
+                self.assertEqual(r.status_code, 400, params)
+                self.assertNotIn("set-cookie", r.headers, params)
+            post.assert_not_called()
+        self.assertEqual(self.pending(), [auth.state_cookie(mine)])
+        self.assertEqual(self.finish(mine)[0].headers["location"], "/mine")
+
+    def test_abandoned_attempts_do_not_pile_up(self):
+        states, now = [], time.time()
+        for i in range(auth_routes.MAX_PENDING + 4):
+            # A second apart, as far as the cookies say, so there is an oldest.
+            with mock.patch.object(auth_routes.time, "time", return_value=now + i):
+                states.append(self.start())
+            self.assertLessEqual(len(self.pending()), auth_routes.MAX_PENDING)
+        # The newest are the ones kept.
+        self.assertEqual(self.pending(),
+                         sorted(auth.state_cookie(s) for s in states[-auth_routes.MAX_PENDING:]))
+        self.assertEqual(self.finish(states[-1])[0].status_code, 302)
+        self.assertEqual(self.finish(states[0])[0].status_code, 400)
+        # A cookie that says nothing of its age counts as the oldest.
+        self.client.cookies.clear()
+        for i in range(auth_routes.MAX_PENDING - 1):
+            self.client.cookies.set(auth.STATE_COOKIE + f"junk{i}", "junk", domain="eats.example")
+        kept = self.start()
+        newest = self.start()
+        self.assertEqual(len(self.pending()), auth_routes.MAX_PENDING)
+        self.assertIn(auth.state_cookie(kept), self.pending())
+        self.assertIn(auth.state_cookie(newest), self.pending())
+
+    # -- the wrong hostname
+
+    def test_another_hostname_is_sent_to_the_public_one_before_anything_else(self):
+        other = {"Host": "eats-production.up.railway.app"}
+        for path, there in (("/", "/"), ("/place/katz?x=a%20b", "/place/katz?x=a%20b"),
+                            ("/auth/login?next=%2Fplace", "/auth/login?next=%2Fplace"),
+                            ("/auth/callback?code=c&state=s", "/auth/callback?code=c&state=s")):
+            r = self.client.get(path, headers=other)
+            self.assertEqual((r.status_code, r.headers["location"]),
+                             (302, "https://eats.example" + there), path)
+            # No cookie is left on a host that Google will never return to.
+            self.assertNotIn("set-cookie", r.headers)
+        r = self.client.get("/api/ping", headers=other)
+        self.assertEqual(r.status_code, 401)
+        self.assertEqual(r.json(), {"error": "sign in", "login": "https://eats.example/auth/login"})
+        # A session does not excuse it either: the browser would not have
+        # sent this cookie to another host, so this is not a browser.
+        self.sign_in()
+        self.assertEqual(self.client.get("/x", headers=other).status_code, 302)
+
+    def test_the_redirect_never_goes_where_the_request_says(self):
+        for host in ("evil.example", "eats.example.evil.example", "evil.example:443", "eats.example@evil.example"):
+            r = self.client.get("/x", headers={"Host": host})
+            self.assertEqual(r.headers["location"], "https://eats.example/x", host)
+        # A request target that is not a path cannot turn PUBLIC_URL into
+        # the userinfo of another host.
+        sent = []
+
+        async def send(message):
+            sent.append(message)
+
+        for raw in (b"@evil.example/x", b".evil.example", b"*", b"//evil.example"):
+            sent.clear()
+            scope = {"type": "http", "method": "GET", "path": raw.decode(), "raw_path": raw,
+                     "query_string": b"", "headers": [(b"host", b"other.example")]}
+            asyncio.run(auth.SignInGate(None)(scope, None, send))
+            location = dict(sent[0]["headers"])[b"location"].decode()
+            self.assertEqual(urlsplit(location).netloc, "eats.example", raw)
+            self.assertEqual(urlsplit(location).username, None, raw)
+
+    def test_the_public_hostname_is_recognised_however_it_is_spelled(self):
+        for headers in ({"Host": "EATS.example"}, {"Host": "eats.example:443"},
+                        # A proxy that rewrote Host says where the visitor was.
+                        {"Host": "10.0.0.7:8080", "X-Forwarded-Host": "eats.example"}):
+            r = self.client.get("/x", headers=headers)
+            self.assertEqual(r.headers["location"], "/auth/login?next=%2Fx", headers)
+
+    def test_the_health_check_and_the_admin_token_work_on_any_host(self):
+        other = {"Host": "10.0.0.7:8080"}
+        self.assertEqual(self.client.get("/healthz", headers=other).json(), {"status": "ok"})
+        with mock.patch.object(admin, "ADMIN_TOKEN", "s3cret"):
+            r = self.client.get("/api/ping", headers={**other, "X-Admin-Token": "s3cret"})
+            self.assertEqual(r.json(), {"ok": True})
 
     def test_a_token_that_is_not_ours_is_refused(self):
         for changes in ({"aud": "someone-elses-client"}, {"aud": [CONFIG.client_id, "other"]},
@@ -262,7 +369,7 @@ class Gated(unittest.TestCase):
             self.assertNotIn("location", r.headers)
             self.assertIn("not allowed", r.text)
             self.assertIn('href="/auth/login?switch=1"', r.text)
-            self.assertNotIn(auth.STATE_COOKIE, self.client.cookies)
+            self.assertEqual(self.pending(), [])
 
     def test_google_failing_is_a_plain_page(self):
         state = self.start()
@@ -296,7 +403,7 @@ class Gated(unittest.TestCase):
     def test_a_next_planted_in_the_state_cookie_is_checked_again(self):
         state = self.start()
         planted = b64(json.dumps({"state": state, "next": "//evil.com"}).encode())
-        self.client.cookies.set(auth.STATE_COOKIE, planted)
+        self.client.cookies.set(auth.state_cookie(state), planted)
         self.assertEqual(self.finish(state)[0].headers["location"], "/")
 
     # -- the session
@@ -345,6 +452,105 @@ class Gated(unittest.TestCase):
         self.assertEqual(self.client.get("/api/ping").status_code, 401)
 
 
+class BehindTheSignInRoutes(unittest.TestCase):
+    """The page is a StaticFiles mount at /, which resolves dot segments, so
+    a path that only looks like a sign-in route can name any file in the
+    build. Asked for here as a browser cannot be made to ask: spelled out,
+    percent-encoded, and without a cookie."""
+
+    SPELLINGS = [
+        "/auth/../index.html", "/auth/../secret.js", "/auth/../assets/app.js", "/auth/..",  "/auth/../",
+        "/auth/login/../../index.html", "/auth/login/..", "/auth/./../index.html", "/auth//../index.html",
+        "/auth/%2e%2e/index.html", "/auth/%2E%2E/assets/app.js", "/auth/..%2Findex.html",
+        "/auth/%2e%2e%2findex.html", "/auth/login%2f..%2f..%2findex.html", "/auth/..\\index.html",
+        "/auth/%5c..%5cindex.html", "/healthz/../index.html", "/healthz/%2e%2e/index.html",
+        "/healthz%2f..%2findex.html", "/auth/login;/../../index.html", "/auth/login%00/../../index.html",
+        "/auth/%252e%252e/index.html",
+        # The API's side of the same question: an odd spelling under /api
+        # or of the schema is refused one way or the other, never served.
+        "/api/../index.html", "/api/%2e%2e/index.html", "/%61pi/ping", "/api%2fping", "/API/ping",
+        "/openapi.json/../index.html", "/openapi%2ejson", "/./openapi.json", "/docs/../index.html",
+    ]
+
+    def setUp(self):
+        self._config = mock.patch.object(auth, "CONFIG", CONFIG)
+        self._config.start()
+        self.addCleanup(self._config.stop)
+        self._dist = tempfile.TemporaryDirectory()
+        self.addCleanup(self._dist.cleanup)
+        os.mkdir(os.path.join(self._dist.name, "assets"))
+        for name in ("index.html", "secret.js", os.path.join("assets", "app.js")):
+            with open(os.path.join(self._dist.name, name), "w") as f:
+                f.write("THE BUILD")
+        app = FastAPI()
+        app.add_middleware(auth.SignInGate)
+        app.include_router(auth_routes.router)
+
+        @app.get("/api/ping")
+        def ping():
+            return {"build": "THE BUILD"}
+
+        app.mount("/", StaticFiles(directory=self._dist.name, html=True), name="frontend")
+        self.app = app
+
+    def ask(self, raw: bytes, query: bytes = b"", session: str = ""):
+        """One request as the server would hand it over: `path` decoded the
+        way uvicorn decodes it, `raw_path` as it was sent."""
+        from urllib.parse import unquote
+        sent = []
+
+        asked = []
+
+        async def receive():
+            # The request once, then silence: a response that watches for a
+            # disconnect while it sends must be left waiting, not answered.
+            if asked:
+                await asyncio.sleep(3600)
+            asked.append(True)
+            return {"type": "http.request", "body": b"", "more_body": False}
+
+        async def send(message):
+            sent.append(message)
+
+        scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "GET",
+                 "scheme": "https", "path": unquote(raw.decode("latin-1")), "raw_path": raw,
+                 "query_string": query, "root_path": "", "server": ("eats.example", 443),
+                 "client": ("203.0.113.9", 4242), "headers": [(b"host", b"eats.example")]}
+        if session:
+            scope["headers"].append((b"cookie", f"{auth.SESSION_COOKIE}={session}".encode()))
+        asyncio.run(self.app(scope, receive, send))
+        body = b"".join(m.get("body", b"") for m in sent if m["type"] == "http.response.body")
+        return sent[0]["status"], body
+
+    def test_the_build_is_there_to_be_found(self):
+        # Otherwise every refusal below would prove nothing: with a session,
+        # the dot-segment spellings really do name the build's files.
+        session = auth.sign_session(CONFIG, "owner@example.com")
+        for spelling in ("/index.html", "/auth/../index.html", "/auth/%2e%2e/assets/app.js",
+                         "/auth/login/../../secret.js", "/healthz/../index.html"):
+            self.assertEqual(self.ask(spelling.encode(), session=session), (200, b"THE BUILD"), spelling)
+
+    def test_no_spelling_of_a_path_reaches_the_build_without_a_session(self):
+        for spelling in self.SPELLINGS:
+            status, body = self.ask(spelling.encode("latin-1"))
+            self.assertIn(status, (302, 401), spelling)
+            self.assertNotIn(b"THE BUILD", body, spelling)
+
+    def test_nor_does_one_sent_through_a_client(self):
+        # httpx tidies dot segments away before sending, so this covers the
+        # encoded forms it leaves alone; the test above covers the rest.
+        client = TestClient(self.app, base_url="https://eats.example", follow_redirects=False)
+        for spelling in self.SPELLINGS:
+            r = client.get(spelling)
+            self.assertIn(r.status_code, (302, 401), spelling)
+            self.assertNotIn("THE BUILD", r.text, spelling)
+
+    def test_the_real_sign_in_routes_still_answer(self):
+        self.assertEqual(self.ask(b"/auth/login")[0], 302)
+        self.assertEqual(self.ask(b"/auth/logout")[0], 200)
+        self.assertEqual(self.ask(b"/auth/callback", b"error=access_denied")[0], 400)
+
+
 class Ungated(unittest.TestCase):
     def test_with_nothing_set_the_site_is_as_it_was(self):
         self.assertIsNone(auth.load({}))
@@ -383,10 +589,15 @@ class Configuration(unittest.TestCase):
                        {"ALLOWED_EMAILS": "owner@example.com; friend@example.com"},
                        {"PUBLIC_URL": "http://eats.example"}, {"PUBLIC_URL": "eats.example"},
                        {"PUBLIC_URL": "https://eats.example/app"},
+                       # Spellings urlsplit raises on, rather than parses.
+                       {"PUBLIC_URL": "https://[eats.example"}, {"PUBLIC_URL": "https://eats.example:port"},
+                       {"PUBLIC_URL": "https://eats.example:99999"}, {"PUBLIC_URL": "https://"},
+                       {"PUBLIC_URL": "https://user@eats.example"},
                        {"SESSION_DAYS": "0"}, {"SESSION_DAYS": "-1"}, {"SESSION_DAYS": "a week"},
                        {"SESSION_DAYS": "nan"}, {"SESSION_DAYS": "inf"}):
-            with self.assertRaises(auth.ConfigError, msg=change):
+            with self.assertRaises(auth.ConfigError, msg=change) as raised:
                 auth.load({**ENV, **change})
+            self.assertIn(next(iter(change)), str(raised.exception))
 
     def test_what_a_good_configuration_reads_as(self):
         self.assertEqual(CONFIG.allowed, {"owner@example.com", "friend@example.com"})
