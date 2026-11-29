@@ -115,10 +115,12 @@
 .city-name:hover { color: var(--ink-2) }
 .city-name[aria-pressed="true"] { color: var(--ink) }
 .city-name svg { flex-shrink: 0; color: var(--accent-ink) }
+/* A name and, for a city without a board, its note beside it. */
+.city-row { display: flex; align-items: center; gap: 16px; min-width: 0 }
 /* A city without a board yet, once chosen: a quiet pill beside its name in
    the accent's small capitals, on the panel's colour so it reads over the map. */
 .city-soon {
-  align-self: center; flex-shrink: 0; padding: 6px 12px; border-radius: var(--r-pill);
+  flex-shrink: 0; padding: 6px 12px; border-radius: var(--r-pill);
   background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift);
   font-family: var(--body); font-size: 12px; font-weight: 700; line-height: 1.3; letter-spacing: .08em; text-transform: uppercase;
   color: var(--accent-ink); white-space: nowrap;

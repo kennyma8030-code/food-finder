@@ -5,9 +5,11 @@ import { useFetch } from "../../hooks/useFetch";
 import { useRestaurant } from "../../hooks/useRestaurant";
 import { capitalize, plural, redditUrl, titleCase, whereLine } from "../../lib/format";
 import { previewTop } from "../../lib/layout";
+import type { Theme } from "../../lib/theme";
 import { CATEGORY_LABEL, isRankable, pct, people } from "../../lib/rating";
 import { currentCity } from "../../state/city";
 import { Icon } from "../Icon";
+import { ThemeButton } from "../ThemeButton";
 import { CommentsPane, type VoiceView } from "./Comments";
 import "./Place.css";
 
@@ -36,6 +38,11 @@ interface Props {
   /** The pointer came onto the preview, and left it. */
   onHold: () => void;
   onRelease: () => void;
+  /** The switch between night and day, beside the way back to the list:
+   *  the list's own switch is out of sight while a restaurant is open, and a
+   *  shared link opens straight onto one. Only an open restaurant shows it. */
+  theme?: Theme;
+  onTheme?: () => void;
 }
 
 interface Ui {
@@ -57,6 +64,7 @@ interface Ui {
  */
 export function PlacePanels({
   mode, entityKey, item, error, columns, comments: talking, onComments, rowTop, viewportHeight, grab, peek, dev, onOpen, onClose, onHold, onRelease,
+  theme, onTheme,
 }: Props) {
   const { data, error: detailError } = useRestaurant(entityKey);
   // What is showing belongs to one restaurant: another starts from the top.
@@ -143,10 +151,13 @@ export function PlacePanels({
         {open && (
         <div className="panel-scroll" ref={scroller}>
           <article className="place">
-            <button type="button" className="back" onClick={onClose}>
-              <Icon name="left" />
-              Full list
-            </button>
+            <div className="place-top">
+              <button type="button" className="back" onClick={onClose}>
+                <Icon name="left" />
+                Full list
+              </button>
+              {theme && onTheme && <ThemeButton theme={theme} onFlip={onTheme} />}
+            </div>
             {!item ? (
               error ? (
                 <div className="board-msg" role="alert">

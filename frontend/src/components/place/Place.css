@@ -27,6 +27,10 @@
 
 .place { min-height: 100%; padding: 8px 0 18px; display: flex; flex-direction: column; container-type: inline-size }
 .place > .back { align-self: flex-start; margin-left: 20px; min-height: 36px }
+/* The way back to the list, and the theme switch opposite it. */
+.place-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 12px 0 20px }
+.place-top .back { min-height: 36px; margin-left: 0 }
+.place-top .ghost { margin: -4px 0 }
 .place > .place-overview { margin-top: -14px }
 .place-loading { display: flex; flex-direction: column; gap: 14px; padding: 12px 28px }
 .place-loading .skel, .place-body > .skel { display: block }
@@ -247,6 +251,7 @@ button.rated-row:hover > :first-child { color: var(--accent-ink) }
 @media (max-width: 720px) {
   .place-head { padding: 6px 20px 22px }
   .place > .back { margin-left: 12px }
+  .place-top { padding: 0 8px 0 12px }
   .place-name, .place-score { font-size: 36px }
   .place-body { padding: 0 10px }
   .cpane { padding: 18px 10px 20px }

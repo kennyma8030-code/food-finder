@@ -3,8 +3,23 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <!-- Night's ground; lib/theme.ts changes it with the theme. -->
-    <meta name="theme-color" content="#151B22" />
+    <meta name="theme-color" content="" />
+    <script>
+      // The reader's theme (lib/theme.ts), on the page before anything is
+      // drawn: the bundle runs too late to stop a day reader seeing a night
+      // frame. The two colours are each theme's --ground, written out here
+      // because no stylesheet has loaded yet to read them from; once one
+      // has, lib/theme.ts reads them from styles/tokens.css instead.
+      (function () {
+        var theme = "night";
+        try {
+          var kept = localStorage.getItem("theme");
+          if (kept === "day" || kept === "night") theme = kept;
+        } catch (e) {}
+        document.documentElement.setAttribute("data-theme", theme);
+        document.querySelector('meta[name="theme-color"]').setAttribute("content", theme === "day" ? "#EFEBE3" : "#151B22");
+      })();
+    </script>
     <!-- The name is set from src/brand.ts when the app starts. -->
     <title>Food Finder</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />

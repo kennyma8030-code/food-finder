@@ -69,11 +69,11 @@ export function Home({ cities, citiesError, active, onActive, onOpen, onPlace, o
   const pool = useWall(!hidden);
   const lineup = useMemo(() => (cities ? cityLineup(cities) : null), [cities]);
 
-  // The coming-soon city last chosen, whose note is showing. Moving on to
-  // another city puts the note away.
-  const [soon, setSoon] = useState<string | null>(null);
-  useEffect(() => setSoon((s) => (s === active ? s : null)), [active]);
-  const soonCity = lineup?.find((c) => c.subreddit === soon && !c.board) ?? null;
+  // The coming-soon city last chosen, whose note is showing, and how many
+  // times it has been chosen. Moving on to another city puts the note away.
+  const [soon, setSoon] = useState<{ city: string; presses: number } | null>(null);
+  useEffect(() => setSoon((s) => (s?.city === active ? s : null)), [active]);
+  const soonCity = lineup?.find((c) => c.subreddit === soon?.city && !c.board) ?? null;
 
   // A city with a board opens; one without only says it is coming.
   const choose = (c: LineupCity) => {
@@ -82,7 +82,7 @@ export function Home({ cities, citiesError, active, onActive, onOpen, onPlace, o
       return;
     }
     onActive(c.subreddit);
-    setSoon(c.subreddit);
+    setSoon((s) => ({ city: c.subreddit, presses: s?.city === c.subreddit ? s.presses + 1 : 1 }));
   };
 
   // What the listeners below read: always the latest, without re-attaching them.
@@ -324,23 +324,34 @@ export function Home({ cities, citiesError, active, onActive, onOpen, onPlace, o
           </p>
           {lineup?.map((c) => {
             const on = c.subreddit === active;
+            const note = `soon-${c.subreddit}`;
             return (
-              <button
-                key={c.subreddit} type="button" className={c.board ? "city-name" : "city-name later"} aria-pressed={on}
-                onMouseEnter={() => onActive(c.subreddit)} onFocus={() => onActive(c.subreddit)}
-                onClick={() => choose(c)}
-              >
-                {c.name}
-                {/* The arrow promises a board; a city without one gets its note instead, once chosen. */}
-                {on && c.board && <Icon name="arrow" size={36} stroke={2.6} />}
-                {soonCity?.subreddit === c.subreddit && <span className="city-soon pop" aria-hidden="true">Coming soon</span>}
-              </button>
+              <div key={c.subreddit} className="city-row">
+                <button
+                  type="button" className="city-name" aria-pressed={on} aria-describedby={c.board ? undefined : note}
+                  onMouseEnter={() => onActive(c.subreddit)} onFocus={() => onActive(c.subreddit)}
+                  onClick={() => choose(c)}
+                >
+                  {c.name}
+                  {/* The arrow promises a board; a city without one gets its note instead, once chosen. */}
+                  {on && c.board && <Icon name="arrow" size={36} stroke={2.6} />}
+                </button>
+                {/* A city without a board always says so to a screen reader,
+                    as the button's description; the eye sees the same note
+                    once the city is chosen. */}
+                {!c.board && (
+                  <span id={note} className={soonCity?.subreddit === c.subreddit ? "city-soon pop" : "sr"}>Coming soon</span>
+                )}
+              </div>
             );
           })}
-          {/* Said once, politely, when a city without a board is chosen; the
-              note beside the name is the same words for the eye. */}
+          {/* Said politely each time a city without a board is chosen. A
+              repeat press changes the text by a trailing no-break space, so
+              it is announced again rather than taken as no change. */}
           <p className="sr" aria-live="polite">
-            {soonCity ? `${soonCity.name} is coming soon. Its leaderboard has not been added yet.` : ""}
+            {soonCity && soon
+              ? `${soonCity.name} is coming soon. Its leaderboard has not been added yet.${soon.presses % 2 ? "" : "\u00A0"}`
+              : ""}
           </p>
           {!cities && !citiesError && [0, 1, 2].map((i) => <span key={i} className="city-name skel" aria-hidden="true">&nbsp;</span>)}
           {citiesError && (

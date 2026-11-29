@@ -41,9 +41,6 @@ export const otherTheme = (theme: Theme): Theme => (theme === "night" ? "day" : 
 export const themeLabel = (theme: Theme): string =>
   theme === "night" ? "Switch everything to day" : "Switch everything to night";
 
-/** The browser's own chrome (the address bar on a phone) in the theme's ground. */
-export const THEME_COLOR: Record<Theme, string> = { night: "#151B22", day: "#EFEBE3" };
-
 /** The browser's storage, or null where even asking for it throws. */
 export function browserStore(): ThemeStore | null {
   try {
@@ -53,8 +50,12 @@ export function browserStore(): ThemeStore | null {
   }
 }
 
-/** Puts the theme on <html>, where every token is defined (styles/tokens.css). */
+/** Puts the theme on <html>, where every token is defined (styles/tokens.css),
+ *  and gives the browser's own chrome (the address bar on a phone) the
+ *  theme's ground, read back from the tokens as the map's colours are. */
 export function applyTheme(theme: Theme): void {
-  document.documentElement.dataset.theme = theme;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", THEME_COLOR[theme]);
+  const root = document.documentElement;
+  root.dataset.theme = theme;
+  const ground = getComputedStyle(root).getPropertyValue("--ground").trim();
+  if (ground) document.querySelector('meta[name="theme-color"]')?.setAttribute("content", ground);
 }

@@ -57,9 +57,12 @@ export default function App() {
   const cities = useCities();
   // The city highlighted on the landing page, which the map behind it shows.
   // A city the landing page names but the API has no board for is shown on
-  // the map with no pins: there is no list of its places to ask for.
+  // the map with no pins: there is no list of its places to ask for. Until
+  // the cities have answered, the highlight can only be New York (the list
+  // of names is drawn from that answer), so its pins are asked for alongside
+  // the cities rather than after them, and still come if the cities fail.
   const [preview, setPreview] = useState(HOME);
-  const previewBoard = !!cities.data?.some((c) => c.subreddit === preview);
+  const previewBoard = cities.data ? cities.data.some((c) => c.subreddit === preview) : preview === HOME;
   const previewTop = useFetch(inCity || !previewBoard ? null : `top|${preview}`, () => api.cityTop(preview));
 
   const facets = useFacets(inCity ? route.city : null);
@@ -263,6 +266,7 @@ export default function App() {
               mode="open" entityKey={key} item={item} error={!item ? lone.error : null} columns={layout.columns}
               comments={talking} onComments={setComments} rowTop={0} viewportHeight={view.height} grab={grab} peek={peek} dev={route.dev}
               onOpen={() => openPlace(key)} onClose={closePlace} onHold={hover.hold} onRelease={hover.leave}
+              theme={theme} onTheme={flipTheme}
             />
           ) : previewed && shown && (
             <PlacePanels

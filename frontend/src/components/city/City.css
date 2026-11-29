@@ -131,7 +131,7 @@
   overflow-y: auto; border-radius: var(--r-card); background: var(--raise); border: 1px solid var(--line);
   box-shadow: var(--shadow-card);
 }
-.board-src .menu { left: 0; top: calc(100% + 6px); font: 400 15px/1.45 var(--body); color: var(--ink) }
+.board-src .menu { left: 0; top: calc(100% + 6px); font: 500 15px/1.45 var(--body); color: var(--ink) }
 .menu-note { padding: 6px 12px 8px; font: var(--small); color: var(--small-ink) }
 .choice {
   width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: var(--r-item); background: none;

@@ -42,7 +42,9 @@
   /* Not in the mockups, which have no page without a map behind it: the
      landing page's first screen, a box set into a box, the empty part of a
      bar. Each is the theme's own colour, so nothing turns up light at night. */
-  --ground: #151B22;       /* the wash's colour, so the hero meets the cities without a seam */
+  /* The wash's colour, so the hero meets the cities without a seam. The
+     script in index.html repeats both themes' grounds for the first paint. */
+  --ground: #151B22;
   --wash: rgba(230, 228, 222, .07);
   --track: rgba(230, 228, 222, .14);
   --shadow-card: 0 16px 44px rgba(0, 0, 0, .5);
@@ -89,8 +91,6 @@
   /* The components' names for the tokens above. */
   --ink-2: var(--ink2);      /* secondary text */
   --line-2: var(--line2);
-  --inactive: var(--off);    /* large type only: too light for small text */
-  --accent-tint: var(--tint);
   /* The accent as a background, with white on it, in both themes. Small
      text in the accent uses --accent-ink, which each theme sets to read on
      its own panels. */
@@ -116,7 +116,9 @@
   --map-road-2: var(--road2);       /* the rest */
 
   /* Bricolage for headings, names, numbers and the wordmark; Instrument Sans
-     for everything else; Inter only on the map, which draws its own labels. */
+     for everything else, never lighter than 500, the lightest the mockups
+     use and the lightest index.html loads; Inter only on the map, which
+     draws its own labels. */
   --display: "Bricolage Grotesque", Inter, system-ui, sans-serif;
   --body: "Instrument Sans", Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
   --warm: var(--body);
