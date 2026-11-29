@@ -70,7 +70,9 @@ up with a working API and the 503 above at every page path.
 One MapLibre map sits fixed behind the whole app. Its style is written by
 hand in `src/map/style.ts` over OpenFreeMap's public vector tiles, which need
 no key; labels are drawn in Inter from the font files `@fontsource/inter`
-ships. Its colours are the `--map-*` tokens in `src/styles/tokens.css`.
+ships. Its colours are the `--map-*` tokens in `src/styles/tokens.css`, which
+follow the page's night or day theme; flipping the theme re-reads them and
+restyles the map in place, keeping the camera and the pins.
 
 Coordinates come from the API (`location` on every list row, `locations` on a
 restaurant), which serves them from the per-city files in `app/data/` (`app/geo.py`

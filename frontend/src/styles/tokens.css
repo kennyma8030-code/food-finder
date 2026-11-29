@@ -1,43 +1,126 @@
-/* One light theme. Everything that has a colour, a face or a radius takes it
-   from here, so the accent in particular can be changed in one place. */
-:root {
-  --ground: #F6F4F0;
-  --surface: #FFFFFF;
-  --ink: #15171A;
-  --ink-2: #3F3C38;      /* secondary text */
-  --muted: #5F5B55;      /* metadata; 4.5:1 on the ground and on white */
-  --inactive: #8A867F;   /* large type only: too light for small text */
-  --line: rgba(21, 23, 26, .1);
-  --line-2: rgba(21, 23, 26, .2);
-  --wash: rgba(21, 23, 26, .06);
+/* Two themes, night and day, chosen by data-theme on <html> (lib/theme.ts).
+   Everything that has a colour, a face or a radius takes it from here, so the
+   accent in particular can be changed in one place, and the map reads the
+   same palette (map/style.ts) so that it turns with the page.
 
-  /* The one accent. White text on it is allowed; as small text it is only
-     used on white, where it reaches 4.5:1. */
+   The first block in each theme is the design's own tokens, as the mockups
+   name them. The second gives the names the components were written against
+   in terms of the first, so a component never has to know which theme is on.
+   Both themes sit on <html> itself, so every var() below resolves against
+   the theme that is set there. Night is the default: with no attribute (a
+   script that has not run yet) the page is night, never half of each. */
+:root,
+:root[data-theme="night"] {
+  color-scheme: dark;
+  --water: #151B22;
+  --land: #23262B;
+  --land2: #2A2E34;
+  --park: #26332B;
+  --road: rgba(255, 255, 255, .13);
+  --road2: rgba(255, 255, 255, .07);
+  --lbl: #9A9CA1;
+  --wlbl: #7F97AA;
+  --panel: rgba(24, 28, 34, .94);
+  --surface: #2A2E34;
+  --raise: #333840;
+  --ink: #E6E4DE;
+  --ink2: #C6C4BE;
+  --muted: #A6A8AD;
+  --off: #737780;
+  --line: rgba(230, 228, 222, .12);
+  --line2: rgba(230, 228, 222, .24);
   --accent: #D43D0A;
+  --accent-ink: #FF8A5C;
+  --tint: rgba(255, 122, 69, .3);
+  --shadow: 0 24px 70px rgba(0, 0, 0, .55);
+  --lift: 0 0 0 1px rgba(230, 228, 222, .07), 0 8px 20px -8px rgba(0, 0, 0, .5);
+  --wash1: rgba(21, 27, 34, .97);
+  --wash2: rgba(21, 27, 34, .84);
+  --wash0: rgba(21, 27, 34, 0);
+  --pin-edge: rgba(10, 12, 15, .8);
+
+  /* Not in the mockups, which have no page without a map behind it: the
+     landing page's first screen, a box set into a box, the empty part of a
+     bar. Each is the theme's own colour, so nothing turns up light at night. */
+  --ground: #151B22;       /* the wash's colour, so the hero meets the cities without a seam */
+  --wash: rgba(230, 228, 222, .07);
+  --track: rgba(230, 228, 222, .14);
+  --shadow-card: 0 16px 44px rgba(0, 0, 0, .5);
+  --shadow-soft: 0 12px 32px rgba(0, 0, 0, .35);
+}
+
+:root[data-theme="day"] {
+  color-scheme: light;
+  --water: #BCD2DE;
+  --land: #EFEBE3;
+  --land2: #E5DFD4;
+  --park: #CADCBC;
+  --road: rgba(255, 255, 255, .95);
+  --road2: rgba(255, 255, 255, .7);
+  --lbl: #6B665E;
+  --wlbl: #3E5C72;
+  --panel: rgba(243, 239, 232, .94);
+  --surface: #FDFBF7;
+  --raise: #FFFFFF;
+  --ink: #15171A;
+  --ink2: #3F3C38;
+  --muted: #5F5B55;
+  --off: #827E77;
+  --line: rgba(21, 23, 26, .1);
+  --line2: rgba(21, 23, 26, .2);
+  --accent: #D43D0A;
+  --accent-ink: #B83407;
+  --tint: #FFD3C0;
+  --shadow: 0 24px 70px rgba(21, 23, 26, .22);
+  --lift: 0 0 0 1px rgba(74, 45, 25, .06), 0 10px 24px -8px rgba(74, 45, 25, .16);
+  --wash1: rgba(239, 235, 227, .97);
+  --wash2: rgba(239, 235, 227, .84);
+  --wash0: rgba(239, 235, 227, 0);
+  --pin-edge: rgba(26, 26, 27, .65);
+
+  --ground: #EFEBE3;
+  --wash: rgba(21, 23, 26, .06);
+  --track: #E3DED6;
+  --shadow-card: 0 16px 44px rgba(21, 23, 26, .2);
+  --shadow-soft: 0 12px 32px rgba(21, 23, 26, .09);
+}
+
+:root {
+  /* The components' names for the tokens above. */
+  --ink-2: var(--ink2);      /* secondary text */
+  --line-2: var(--line2);
+  --inactive: var(--off);    /* large type only: too light for small text */
+  --accent-tint: var(--tint);
+  /* The accent as a background, with white on it, in both themes. Small
+     text in the accent uses --accent-ink, which each theme sets to read on
+     its own panels. */
   --accent-deep: #A52E06;
   --on-accent: #FFFFFF;
-  --accent-ink: #C23708;   /* the accent as small text: labels and cuisines */
-  --accent-tint: #FFE6DB;
 
-  /* A city's panels: a warm ground that white boxes float off. */
-  --panel: #FBFAF8;
-  --track: #E3DED6;        /* the empty part of a bar */
+  --shadow-panel: var(--shadow);
+  /* A pill is lifted like a box. */
+  --lift-pill: var(--lift);
+  /* What lifts the one pressed sort, filter or tab off the panel. */
+  --lift-accent: 0 10px 22px -8px rgba(212, 61, 10, .55);
 
-  /* The map's own palette (map/style.ts reads these). A night map: it is
-     most of the window behind the panels, and a near-white one glares. The
-     panels stay light, so they are what the eye goes to. */
-  --map-water: #151B22;
-  --map-land: #23262B;
-  --map-land-2: #2A2E34;
-  --map-park: #26332B;
-  --map-water-ink: #7F97AA;
-  --map-label: #9A9CA1;
-  --map-ink: #E6E4DE;            /* city names, the strongest text on it */
-  --map-road: 255, 255, 255;     /* an rgb triple: each road class sets its own alpha */
+  /* The map's palette, which map/style.ts reads when the map is drawn and
+     again when the theme changes. */
+  --map-water: var(--water);
+  --map-land: var(--land);
+  --map-land-2: var(--land2);
+  --map-park: var(--park);
+  --map-water-ink: var(--wlbl);
+  --map-label: var(--lbl);
+  --map-ink: var(--ink);            /* city names, the strongest text on it */
+  --map-road: var(--road);          /* the major roads */
+  --map-road-2: var(--road2);       /* the rest */
 
+  /* Bricolage for headings, names, numbers and the wordmark; Instrument Sans
+     for everything else; Inter only on the map, which draws its own labels. */
   --display: "Bricolage Grotesque", Inter, system-ui, sans-serif;
-  --body: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --warm: "Instrument Sans", Inter, system-ui, sans-serif;
+  --body: "Instrument Sans", Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --warm: var(--body);
+  --map-face: Inter, system-ui, sans-serif;
 
   /* The few lines of small print that are left: the display face in the
      secondary ink, so they read as part of the page, not as grey fine print. */
@@ -48,14 +131,6 @@
   --r-card: 20px;
   --r-item: 14px;
   --r-pill: 999px;
-
-  --shadow-card: 0 16px 44px rgba(21, 23, 26, .2);
-  --shadow-panel: 0 24px 70px rgba(21, 23, 26, .22);
-  --shadow-soft: 0 12px 32px rgba(21, 23, 26, .09);
-  /* What lifts a box, a pill and the one red-outlined card off a panel. */
-  --lift: 0 0 0 1px rgba(74, 45, 25, .05), 0 2px 4px rgba(74, 45, 25, .05), 0 12px 28px -8px rgba(74, 45, 25, .14);
-  --lift-pill: 0 0 0 1px rgba(74, 45, 25, .11), 0 1px 2px rgba(74, 45, 25, .12), 0 3px 8px rgba(74, 45, 25, .16);
-  --lift-accent: 0 2px 4px rgba(212, 61, 10, .08), 0 12px 24px -8px rgba(212, 61, 10, .22);
 
   --ease: cubic-bezier(.2, .7, .2, 1);
 }

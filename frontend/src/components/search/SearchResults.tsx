@@ -107,7 +107,7 @@ export function SearchResults({ query, city, dev, compact = false, hot, onHot, s
         <ol className={reading ? "rows busy" : "rows"} aria-busy={fast.loading || reading} onScroll={hover.follow}>
           {/* Placeholders only while the answer is on its way; a failure or an empty answer is said above. */}
           {!data && Array.from({ length: 6 }, (_, i) => <li key={i} className="row-skel skel" aria-hidden="true" />)}
-          {data?.items.map((it) => {
+          {data?.items.map((it, n) => {
             const area = it.neighborhood ?? it.borough;
             const key = it.entity_key;
             return (
@@ -138,6 +138,7 @@ export function SearchResults({ query, city, dev, compact = false, hot, onHot, s
                     hover.leave();
                   }}
                 >
+                  <span className="row-rank">{n + 1}</span>
                   <span className="row-main">
                     <span className="row-name">{it.name}</span>
                     {(it.cuisine || area) && (

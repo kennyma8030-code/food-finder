@@ -14,8 +14,9 @@ export const MARGIN = 24;
 export const GAP = 12;
 
 /** The list: a 176px rail of sorts and filters beside the title, search and
- *  rows. It keeps this width while it slides away for an open restaurant. */
-export const BOARD = 580;
+ *  rows. It keeps this width while it slides away for an open restaurant.
+ *  588 inside its 1px border, as the design draws it. */
+export const BOARD = 590;
 const PREVIEW = 300;      // a hovered row's preview
 const PLACE = 480;        // an open restaurant, beside its comments
 const PLACE_TABBED = 520; // an open restaurant showing its comments in its own panel

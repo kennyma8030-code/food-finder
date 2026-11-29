@@ -11,10 +11,11 @@
 .search.in-panel input { height: 46px; padding: 0 16px 0 42px }
 .search.in-panel .search-glass { left: 16px; top: 15px }
 
-/* On the landing page: the one solid thing under the title. */
+/* On the landing page: the panel's search pill, larger, lifted further off
+   the wall than any card on it. */
 .search.in-hero input {
-  height: 68px; padding: 0 76px 0 60px; border: 2px solid var(--ink); font-size: 19px;
-  box-shadow: 0 18px 50px rgba(21, 23, 26, .16);
+  height: 68px; padding: 0 76px 0 60px; border: 1px solid var(--line); font-size: 19px; font-weight: 500;
+  box-shadow: var(--lift), var(--shadow);
 }
 .search.in-hero .search-glass { left: 24px; top: 23px; color: var(--ink) }
 .search-go {
@@ -41,7 +42,7 @@
 
 .search-list {
   position: absolute; left: 0; right: 0; top: calc(100% + 8px); z-index: 30; padding: 8px; text-align: left;
-  border-radius: var(--r-card); background: var(--surface); border: 1px solid var(--line);
+  border-radius: var(--r-card); background: var(--raise); border: 1px solid var(--line);
   box-shadow: var(--shadow-card); max-height: min(60vh, 460px); overflow-y: auto;
 }
 .search-opt {
@@ -64,10 +65,10 @@
 .search-topics:first-child { border-top: 0; margin-top: 0 }
 .search-cities { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 12px 4px }
 .search-city {
-  min-height: 44px; padding: 0 16px; border: 1px solid var(--line-2); border-radius: var(--r-pill);
-  background: var(--surface); font-size: 14px; font-weight: 600;
+  min-height: 44px; padding: 0 16px; border: 0; border-radius: var(--r-pill);
+  background: var(--surface); box-shadow: var(--lift); font-size: 14px; font-weight: 600;
 }
-.search-city[aria-selected="true"] { background: var(--ink); border-color: var(--ink); color: var(--surface) }
+.search-city[aria-selected="true"] { background: var(--accent); color: var(--on-accent); box-shadow: var(--lift-accent) }
 
 @media (max-width: 720px) {
   .search.in-hero input { height: 60px; padding: 0 68px 0 52px; font-size: 17px }

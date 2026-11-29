@@ -5,6 +5,7 @@ import { Map as MapLibre, Marker, NavigationControl, setWorkerUrl } from "maplib
 // the build.
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import "maplibre-gl/dist/maplibre-gl.css";
+import type { Theme } from "../lib/theme";
 import { fontRequest, mapStyle } from "./style";
 import "./map.css";
 
@@ -72,6 +73,9 @@ interface Props {
   selected: string | null;
   /** False on the landing page, where the map is a backdrop. */
   live: boolean;
+  /** Night or day. The map reads its colours off the page (map/style.ts),
+   *  so this only says when to read them again. */
+  theme: Theme;
   onHot: (key: string | null) => void;
   onPick: (key: string) => void;
 }
@@ -122,7 +126,7 @@ function drawPin(m: MapLibre, markers: Map<string, Drawn>, handlers: Handlers, p
 const NEAR_MS = 1100;
 const FAR_MS = 2400;
 
-export default function MapView({ target, padding, pins, extra, dots, hot, selected, live, onHot, onPick }: Props) {
+export default function MapView({ target, padding, pins, extra, dots, hot, selected, live, theme, onHot, onPick }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibre | null>(null);
   const drawn = useRef(new Map<string, Drawn>());
@@ -136,6 +140,7 @@ export default function MapView({ target, padding, pins, extra, dots, hot, selec
   const handlers = useRef({ onHot, onPick });
   handlers.current = { onHot, onPick };
   const first = useRef({ target, padding });
+  const styled = useRef(theme);
 
   useEffect(() => {
     if (!box.current) return;
@@ -169,6 +174,18 @@ export default function MapView({ target, padding, pins, extra, dots, hot, selec
       moved.current = null;
     };
   }, []);
+
+  // A new theme repaints the map where it is. setStyle diffs the two styles
+  // and changes only the colours, so the camera stays put, and the pins are
+  // page elements laid over the map, not part of its style, so they stay too.
+  // The new palette is already on <html>: useTheme applies it in a layout
+  // effect, which runs before this one.
+  useEffect(() => {
+    const m = map.current;
+    if (!m || styled.current === theme) return;
+    styled.current = theme;
+    m.setStyle(mapStyle());
+  }, [theme]);
 
   // Move when the view named by target.id changes. The first view is set
   // without an animation: there is nowhere to arrive from.

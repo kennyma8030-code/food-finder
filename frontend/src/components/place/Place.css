@@ -11,7 +11,7 @@
 .preview-name { font-family: var(--display); font-weight: 800; font-size: 22px; line-height: 1.12; letter-spacing: -.02em; overflow-wrap: anywhere }
 .preview-where { font-size: 13px; font-weight: 600; color: var(--muted) }
 .preview-score { flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 2px }
-.preview-score b { font-family: var(--display); font-weight: 800; font-size: 28px; line-height: 1; letter-spacing: -.02em; color: var(--accent) }
+.preview-score b { font-family: var(--display); font-weight: 800; font-size: 28px; line-height: 1; letter-spacing: -.02em; color: var(--accent-ink) }
 .preview-score small { font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap }
 .preview-summary {
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
@@ -51,14 +51,14 @@
   flex-shrink: 0; width: 44px; height: 44px; margin-top: 1px; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
 }
-.place-pin svg { fill: var(--accent-tint); stroke: var(--accent); transition: transform .2s var(--ease) }
+.place-pin svg { fill: var(--tint); stroke: var(--accent-ink); transition: transform .2s var(--ease) }
 .place-pin:hover svg { transform: translateY(-2px) }
 .place-score {
   flex-shrink: 0; padding: 0; border: 0; background: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px;
-  font-family: var(--display); font-weight: 800; font-size: 46px; line-height: 1; letter-spacing: -.02em; color: var(--accent);
+  font-family: var(--display); font-weight: 800; font-size: 46px; line-height: 1; letter-spacing: -.02em; color: var(--accent-ink);
 }
 .place-score small { font-family: var(--warm); font-size: 13px; font-weight: 600; letter-spacing: 0; color: var(--muted); white-space: nowrap }
-.place-score:hover { color: var(--accent-deep) }
+.place-score:hover { color: var(--ink) }
 .place-score:hover small { color: var(--ink) }
 .place-quiet { font: var(--small); color: var(--small-ink) }
 
@@ -66,7 +66,7 @@
 .meter { display: block; height: 8px; border-radius: 4px; background: var(--track); overflow: hidden }
 .meter i { display: block; height: 100%; border-radius: inherit; background: var(--accent) }
 
-/* The boxes: white, lifted off the panel, each with its label sitting on
+/* The boxes: the theme's surface, lifted off the panel, each with its label sitting on
    its top edge. The gap between them leaves room for that label. */
 .place-body { flex: 1 0 auto; padding: 0 16px; display: flex; flex-direction: column; gap: 30px }
 /* The panel is the full height of the window, and the top comment takes
@@ -105,7 +105,7 @@ button.rated-row:hover > :first-child { color: var(--accent-ink) }
 .rated-row.off { color: var(--muted) }
 
 /* The one box drawn in the accent: a top comment, turning to the next. */
-@keyframes quote-flash { from { background: var(--surface) } 12% { background: var(--accent-tint) } to { background: var(--surface) } }
+@keyframes quote-flash { from { background: var(--surface) } 12% { background: var(--tint) } to { background: var(--surface) } }
 .quote {
   position: relative; flex: 1 0 auto; padding: 30px 20px 16px; display: flex; flex-direction: column; gap: 18px;
   background: var(--surface); border: 2px solid var(--accent); border-radius: 16px; box-shadow: var(--lift-accent);
@@ -125,7 +125,7 @@ button.rated-row:hover > :first-child { color: var(--accent-ink) }
 .quote-by a { color: inherit; text-decoration: none; overflow-wrap: anywhere }
 .quote-by a:hover { text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px }
 .quote-votes { display: inline-flex; align-items: center; gap: 4px }
-.quote-votes svg { color: var(--accent) }
+.quote-votes svg { color: var(--accent-ink) }
 
 .redpill {
   display: inline-flex; align-items: center; justify-content: center; min-height: 44px; margin-left: auto; padding: 0 18px;
@@ -181,7 +181,7 @@ button.rated-row:hover > :first-child { color: var(--accent-ink) }
 
 .comments-close {
   position: absolute; top: 10px; right: 10px; z-index: 2; width: 36px; height: 36px; border: 0; border-radius: 50%;
-  display: flex; align-items: center; justify-content: center; background: var(--surface); box-shadow: var(--lift-pill);
+  display: flex; align-items: center; justify-content: center; background: var(--surface); box-shadow: var(--lift);
 }
 .comments-close:hover { color: var(--accent-ink) }
 .comments-panel .cpane { padding-top: 54px }
@@ -220,7 +220,7 @@ button.rated-row:hover > :first-child { color: var(--accent-ink) }
 .cmt-act a { color: var(--accent-ink); text-decoration: none }
 .cmt-act a:hover { text-decoration: underline; text-underline-offset: 3px }
 .cmt-score { display: inline-flex; align-items: center; gap: 4px }
-.cmt-score svg { color: var(--accent) }
+.cmt-score svg { color: var(--accent-ink) }
 .cmt-ex {
   margin-left: auto; min-height: 28px; padding: 0 12px; border: 0; border-radius: var(--r-pill); background: var(--ground);
   font-size: 13px; font-weight: 700;

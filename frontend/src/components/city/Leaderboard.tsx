@@ -6,11 +6,13 @@ import type { Ranking } from "../../hooks/useRanking";
 import { PIN_LIMIT, RANKING_PAGE } from "../../lib/paging";
 import { SORTS, rowMetric, sortOf } from "../../lib/sorts";
 import { areaWords } from "../../state/city";
+import type { Theme } from "../../lib/theme";
 import { NEEDS, WINDOWS, windowOf } from "../../state/filters";
 import { filterCount, isLedgerSort, needLabel, toggle, type Route, type SortId } from "../../state/route";
 import { Icon } from "../Icon";
 import { Search, type Scope } from "../Search";
 import { SearchResults } from "../search/SearchResults";
+import { ThemeButton } from "../ThemeButton";
 
 interface Props {
   route: Route;
@@ -26,6 +28,8 @@ interface Props {
   selected: string | null;
   /** Opens a preview beside a row the pointer rests on. */
   hover: RowHover;
+  theme: Theme;
+  onTheme: () => void;
 }
 
 type MenuId = "cuisine" | "area" | "needs" | "period";
@@ -38,7 +42,7 @@ const daysPhrase = (days: number) => (days === 365 ? "12 months" : days % 30 ===
  * rows. The rows are the map's pins: both are drawn from the same rows, in
  * the same order. Beside an open restaurant only the names are left.
  */
-export function Leaderboard({ route, go, scope, facets, ranking, hot, onHot, onOpen, selected, hover }: Props) {
+export function Leaderboard({ route, go, scope, facets, ranking, hot, onHot, onOpen, selected, hover, theme, onTheme }: Props) {
   const compact = selected !== null;
   const [menu, setMenu] = useState<MenuId | null>(null);
   const filters = useRef<HTMLDivElement>(null);
@@ -186,7 +190,10 @@ export function Leaderboard({ route, go, scope, facets, ranking, hot, onHot, onO
             )}
 
           </div>
-          <span className="wordmark">{BRAND.first} <span>{BRAND.second}</span></span>
+          <div className="rail-foot">
+            <span className="wordmark">{BRAND.first} <span>{BRAND.second}</span></span>
+            <ThemeButton theme={theme} onFlip={onTheme} />
+          </div>
         </div>
       )}
       <div className="board-body">
@@ -245,9 +252,9 @@ export function Leaderboard({ route, go, scope, facets, ranking, hot, onHot, onO
         </div>
       ) : (
         <ol className={!current && items.length ? "rows busy" : "rows"} aria-busy={loading} onScroll={hover.follow}>
-          {items.map((item) => (
+          {items.map((item, n) => (
             <Row
-              key={item.entity_key} item={item} sort={route.sort} on={hot === item.entity_key || selected === item.entity_key}
+              key={item.entity_key} item={item} rank={n + 1} sort={route.sort} on={hot === item.entity_key || selected === item.entity_key}
               current={selected === item.entity_key} compact={compact} onOpen={onOpen} onHot={onHot} hover={hover}
             />
           ))}
@@ -282,6 +289,8 @@ export function Leaderboard({ route, go, scope, facets, ranking, hot, onHot, onO
 
 interface RowProps {
   item: LedgerItem;
+  /** Its place in the list, which is also the order of the pins. */
+  rank: number;
   sort: SortId;
   /** Lit: the pointer is on it or on its pin, or it is the open restaurant. */
   on: boolean;
@@ -296,7 +305,7 @@ interface RowProps {
  *  and the pointer moving over them changes only two: the one it left and
  *  the one it is on. Everything it is given keeps its identity between
  *  renders, so the rest are skipped. */
-const Row = memo(function Row({ item, sort, on, current, compact, onOpen, onHot, hover }: RowProps) {
+const Row = memo(function Row({ item, rank, sort, on, current, compact, onOpen, onHot, hover }: RowProps) {
   const m = rowMetric(sort, item);
   const area = item.neighborhood ?? item.borough;
   const key = item.entity_key;
@@ -327,6 +336,7 @@ const Row = memo(function Row({ item, sort, on, current, compact, onOpen, onHot,
           hover.leave();
         }}
       >
+        <span className="row-rank">{rank}</span>
         <span className="row-main">
           <span className="row-name">{item.name}</span>
           {(item.cuisine || area) && (

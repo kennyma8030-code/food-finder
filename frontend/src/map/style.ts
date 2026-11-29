@@ -55,8 +55,11 @@ const NAME = ["coalesce", ["get", "name:en"], ["get", "name:latin"], ["get", "na
 const classIn = (...classes: string[]) => ["match", ["get", "class"], classes, true, false];
 const grow = (...stops: number[]) => ["interpolate", ["exponential", 1.6], ["zoom"], ...stops];
 
+/** The style in the theme that is on <html> now. Called again when the
+ *  theme flips (MapView), so the map turns with the page. */
 export function mapStyle(): Style {
   // Read from styles/tokens.css, so the map and the page share one palette.
+  // The fallbacks are night's, the default theme's.
   const water = token("--map-water", "#151B22");
   const land = token("--map-land", "#23262B");
   const land2 = token("--map-land-2", "#2A2E34");
@@ -64,15 +67,18 @@ export function mapStyle(): Style {
   const waterInk = token("--map-water-ink", "#7F97AA");
   const label = token("--map-label", "#9A9CA1");
   const ink = token("--map-ink", "#E6E4DE");
-  const roadRgb = token("--map-road", "255, 255, 255");
+  const road1 = token("--map-road", "rgba(255, 255, 255, .13)");
+  const road2 = token("--map-road-2", "rgba(255, 255, 255, .07)");
   const halo = { "text-halo-color": land, "text-halo-width": 1.4 };
 
-  const road = (id: string, classes: string[], minzoom: number, alpha: number, widths: number[]) => ({
+  // Each class of road is one of the theme's two road colours, the lesser
+  // ones a little fainter still, so the big roads carry the city's shape.
+  const road = (id: string, classes: string[], minzoom: number, color: string, opacity: number, widths: number[]) => ({
     id, type: "line", source: "omt", "source-layer": "transportation", minzoom,
     // Tunnels are left out: a road nobody can see from the street is not part of the shape.
     filter: ["all", ["==", ["geometry-type"], "LineString"], classIn(...classes), ["!=", ["get", "brunnel"], "tunnel"]],
     layout: { "line-cap": "round", "line-join": "round" },
-    paint: { "line-color": `rgba(${roadRgb}, ${alpha})`, "line-width": grow(...widths) },
+    paint: { "line-color": color, "line-opacity": opacity, "line-width": grow(...widths) },
   });
 
   const layers = [
@@ -105,9 +111,9 @@ export function mapStyle(): Style {
     },
 
     // Major roads from far out; lesser ones only as the reader zooms in.
-    road("road-minor", ["minor"], 13.5, 0.07, [13.5, 0.4, 16, 1.6, 19, 10]),
-    road("road-mid", ["secondary", "tertiary"], 11.5, 0.09, [11.5, 0.5, 14, 1.2, 19, 14]),
-    road("road-major", ["motorway", "trunk", "primary"], 6, 0.14, [6, 0.4, 11, 0.9, 14, 2, 19, 18]),
+    road("road-minor", ["minor"], 13.5, road2, 0.85, [13.5, 0.4, 16, 1.6, 19, 10]),
+    road("road-mid", ["secondary", "tertiary"], 11.5, road2, 1, [11.5, 0.5, 14, 1.2, 19, 14]),
+    road("road-major", ["motorway", "trunk", "primary"], 6, road1, 1, [6, 0.4, 11, 0.9, 14, 2, 19, 18]),
 
     {
       id: "street-name", type: "symbol", source: "omt", "source-layer": "transportation_name", minzoom: 15,

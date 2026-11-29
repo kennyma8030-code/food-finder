@@ -14,6 +14,7 @@ import { useHoverPreview } from "./hooks/useHoverPreview";
 import { useRanking } from "./hooks/useRanking";
 import { useRestaurant } from "./hooks/useRestaurant";
 import { useRoute } from "./hooks/useRoute";
+import { useTheme } from "./hooks/useTheme";
 import { useViewport } from "./hooks/useViewport";
 import { cityView, pinBounds } from "./lib/cities";
 import { BOARD, cityLayout, mapSides } from "./lib/layout";
@@ -50,11 +51,16 @@ export default function App() {
   setCurrentCity(route.city);
   const inCity = route.screen === "city";
   const view = useViewport();
+  // Night or day, for the page and the map together.
+  const [theme, flipTheme] = useTheme();
 
   const cities = useCities();
   // The city highlighted on the landing page, which the map behind it shows.
+  // A city the landing page names but the API has no board for is shown on
+  // the map with no pins: there is no list of its places to ask for.
   const [preview, setPreview] = useState(HOME);
-  const previewTop = useFetch(inCity ? null : `top|${preview}`, () => api.cityTop(preview));
+  const previewBoard = !!cities.data?.some((c) => c.subreddit === preview);
+  const previewTop = useFetch(inCity || !previewBoard ? null : `top|${preview}`, () => api.cityTop(preview));
 
   const facets = useFacets(inCity ? route.city : null);
   // A search lists its own answer in the panel (SearchResults), so the
@@ -130,7 +136,7 @@ export default function App() {
   );
   const pins: MapPin[] = useMemo(() => {
     if (!inCity) {
-      if (!previewTop.current || !previewTop.data) return NO_PINS;
+      if (!previewBoard || !previewTop.current || !previewTop.data) return NO_PINS;
       return previewTop.data.items.filter((i) => isRankable(i.rating)).flatMap((i, n) =>
         i.location ? [{ key: i.entity_key, rank: n + 1, name: i.name, lat: i.location.lat, lng: i.location.lng, label: `${n + 1}. ${i.name}` }] : []);
     }
@@ -145,7 +151,7 @@ export default function App() {
       out.push({ key: item.entity_key, rank: null, name: item.name, lat: item.location.lat, lng: item.location.lng, label: item.name });
     }
     return out;
-  }, [inCity, previewTop.current, previewTop.data, ranking.items, route.sort, item]);
+  }, [inCity, previewBoard, previewTop.current, previewTop.data, ranking.items, route.sort, item]);
 
   const dots = useMemo(
     () => (key && detail.data?.locations && detail.data.locations.length > 1 ? detail.data.locations.slice(1) : NO_DOTS),
@@ -228,6 +234,7 @@ export default function App() {
         <Suspense fallback={null}>
           <MapView
             target={target} padding={padding} pins={pins} extra={pointedPin} dots={dots} hot={lit} selected={key} live={inCity}
+            theme={theme}
             onHot={setHot} onPick={pickPin}
           />
         </Suspense>
@@ -236,7 +243,7 @@ export default function App() {
       <Home
         cities={cities.data} citiesError={cities.error} active={preview} onActive={setPreview}
         onOpen={openCity} onPlace={(city, place) => go({ city, place })} onSearch={(city, q) => go({ city, q })}
-        hidden={inCity}
+        hidden={inCity} theme={theme} onTheme={flipTheme}
       />
 
       {inCity && (
@@ -247,7 +254,7 @@ export default function App() {
               {grab}
               <Leaderboard
                 route={route} go={go} scope={scope} facets={facets.current ? facets.data : null} ranking={ranking}
-                hot={lit} onHot={setHot} onOpen={openPlace} selected={null} hover={hover}
+                hot={lit} onHot={setHot} onOpen={openPlace} selected={null} hover={hover} theme={theme} onTheme={flipTheme}
               />
             </aside>
           )}

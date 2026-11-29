@@ -1,4 +1,4 @@
-// Where each city is on the map. New York, Los Angeles, Austin and Chicago
+// Where each city is on the map, and which cities the landing page names. New York, Los Angeles, Austin and Chicago
 // have coordinates for their places (app/geo.py); for any other city this is
 // all the map knows: it opens centred here with no pins. Pure, so it can be
 // tested (frontend/tests).
@@ -24,6 +24,39 @@ const CITY_VIEWS: Record<string, CityView> = {
 const UNKNOWN: CityView = { center: [-96, 39], zoom: 3.4 };
 
 export const cityView = (subreddit: string): CityView => CITY_VIEWS[subreddit] ?? UNKNOWN;
+
+/** Every city the landing page names, in the order it names them. Only some
+ *  have a board yet; the rest are named so a reader knows they are coming. */
+export const LINEUP: { subreddit: string; name: string }[] = [
+  { subreddit: "FoodNYC", name: "New York" },
+  { subreddit: "FoodLosAngeles", name: "Los Angeles" },
+  { subreddit: "FoodSanDiego", name: "San Diego" },
+  { subreddit: "austinfood", name: "Austin" },
+  { subreddit: "chicagofood", name: "Chicago" },
+  { subreddit: "denverfood", name: "Denver" },
+  { subreddit: "FoodToronto", name: "Toronto" },
+];
+
+export interface LineupCity {
+  subreddit: string;
+  name: string;
+  /** The API lists it (/api/cities), so it opens. Otherwise it is coming soon. */
+  board: boolean;
+}
+
+/** The landing page's cities: the lineup in its order and its names (the
+ *  API calls New York "New York City", too long at this size), each marked
+ *  by whether the API has a board for it. The API is what decides: a city
+ *  it does not list never opens, however it is named here, and one it lists
+ *  that the lineup lacks is added at the end rather than left out. */
+export function cityLineup(boards: { subreddit: string; name: string }[]): LineupCity[] {
+  const listed = new Set(boards.map((b) => b.subreddit));
+  const out: LineupCity[] = LINEUP.map((c) => ({ subreddit: c.subreddit, name: c.name, board: listed.has(c.subreddit) }));
+  for (const b of boards) {
+    if (!LINEUP.some((c) => c.subreddit === b.subreddit)) out.push({ subreddit: b.subreddit, name: b.name, board: true });
+  }
+  return out;
+}
 
 /** The box to fit a list's pins in, as [[west, south], [east, north]], or
  *  null when there are too few to frame. The outermost twentieth on each

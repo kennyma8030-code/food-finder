@@ -1,12 +1,15 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { City } from "../../api/types";
 import { BRAND, TAGLINE } from "../../brand";
 import { useWall } from "../../hooks/useWall";
+import { cityLineup, type LineupCity } from "../../lib/cities";
 import { countWord } from "../../lib/format";
 import { stepIndex, wheelGestures } from "../../lib/gesture";
+import type { Theme } from "../../lib/theme";
 import { Icon } from "../Icon";
 import { MapCredit } from "../MapCredit";
 import { Search, type Scope } from "../Search";
+import { ThemeButton } from "../ThemeButton";
 import { Wall } from "./Wall";
 import "./Home.css";
 
@@ -21,6 +24,8 @@ interface Props {
   onSearch: (subreddit: string, query: string) => void;
   /** True while a city is open: the page fades out and stops taking part. */
   hidden: boolean;
+  theme: Theme;
+  onTheme: () => void;
 }
 
 // Real searches of both kinds: a topic lists the places people bring up
@@ -49,8 +54,12 @@ const SWIPE_PX = 40;
  * instead: one city per gesture, down the list and back up it, with the map
  * following as it does on hover. Up from the first city leaves
  * for the title; down from the last does nothing.
+ *
+ * The cities are the whole lineup (lib/cities.ts), not only the ones with a
+ * board: a city the API does not list is named, and choosing it says it is
+ * coming soon instead of opening a board that is not there.
  */
-export function Home({ cities, citiesError, active, onActive, onOpen, onPlace, onSearch, hidden }: Props) {
+export function Home({ cities, citiesError, active, onActive, onOpen, onPlace, onSearch, hidden, theme, onTheme }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const hero = useRef<HTMLElement>(null);
   const list = useRef<HTMLElement>(null);
@@ -58,10 +67,27 @@ export function Home({ cities, citiesError, active, onActive, onOpen, onPlace, o
   const lastY = useRef(0);
   const wasHidden = useRef(hidden);
   const pool = useWall(!hidden);
+  const lineup = useMemo(() => (cities ? cityLineup(cities) : null), [cities]);
+
+  // The coming-soon city last chosen, whose note is showing. Moving on to
+  // another city puts the note away.
+  const [soon, setSoon] = useState<string | null>(null);
+  useEffect(() => setSoon((s) => (s === active ? s : null)), [active]);
+  const soonCity = lineup?.find((c) => c.subreddit === soon && !c.board) ?? null;
+
+  // A city with a board opens; one without only says it is coming.
+  const choose = (c: LineupCity) => {
+    if (c.board) {
+      onOpen(c.subreddit);
+      return;
+    }
+    onActive(c.subreddit);
+    setSoon(c.subreddit);
+  };
 
   // What the listeners below read: always the latest, without re-attaching them.
-  const now = useRef({ cities, active, onActive, onOpen });
-  now.current = { cities, active, onActive, onOpen };
+  const now = useRef({ lineup, active, onActive, choose });
+  now.current = { lineup, active, onActive, choose };
 
   useEffect(() => {
     if (hidden) return;
@@ -128,9 +154,9 @@ export function Home({ cities, citiesError, active, onActive, onOpen, onPlace, o
       const c = list.current;
       return !!h && !!c && window.scrollY >= h.offsetHeight - 2 && c.offsetHeight <= window.innerHeight + 1;
     };
-    const index = () => (now.current.cities ?? []).findIndex((c) => c.subreddit === now.current.active);
+    const index = () => (now.current.lineup ?? []).findIndex((c) => c.subreddit === now.current.active);
     const step = (dir: 1 | -1) => {
-      const all = now.current.cities ?? [];
+      const all = now.current.lineup ?? [];
       const next = all[stepIndex(index(), dir, all.length)];
       if (next && next.subreddit !== now.current.active) now.current.onActive(next.subreddit);
     };
@@ -175,9 +201,11 @@ export function Home({ cities, citiesError, active, onActive, onOpen, onPlace, o
         stepOrLeave(dir);
         // Focus follows the highlight when it was on a name, so the two never part.
         if (onName) requestAnimationFrame(() => el?.querySelector<HTMLElement>('.city-name[aria-pressed="true"]')?.focus());
-      } else if (e.key === "Enter" && !target.closest?.("button, a") && now.current.active) {
+      } else if (e.key === "Enter" && !target.closest?.("button, a")) {
+        const city = now.current.lineup?.find((c) => c.subreddit === now.current.active);
+        if (!city) return;
         e.preventDefault();
-        now.current.onOpen(now.current.active);
+        now.current.choose(city);
       }
     };
 
@@ -258,6 +286,9 @@ export function Home({ cities, citiesError, active, onActive, onOpen, onPlace, o
     <div className={hidden ? "home gone" : "home"} ref={root} aria-hidden={hidden}>
       <section className="hero" ref={hero}>
         <Wall pool={pool} />
+        <div className="hero-bar">
+          <ThemeButton theme={theme} onFlip={onTheme} />
+        </div>
         <div className="hero-front">
           <h1 className="hero-title">
             {BRAND.first} <span>{BRAND.second}</span>
@@ -283,23 +314,34 @@ export function Home({ cities, citiesError, active, onActive, onOpen, onPlace, o
 
       <section className="cities" ref={list} aria-label="Cities">
         <div className="cities-wash" aria-hidden="true" />
+        <div className="cities-bar">
+          <span className="wordmark">{BRAND.first} <span>{BRAND.second}</span></span>
+          <ThemeButton theme={theme} onFlip={onTheme} />
+        </div>
         <div className="cities-list">
           <p className="cities-kicker">
-            {cities ? `${countWord(cities.length)} ${cities.length === 1 ? "city" : "cities"}` : "Cities"}
+            {lineup ? `${countWord(lineup.length)} ${lineup.length === 1 ? "city" : "cities"}` : "Cities"}
           </p>
-          {cities?.map((c) => {
+          {lineup?.map((c) => {
             const on = c.subreddit === active;
             return (
               <button
-                key={c.subreddit} type="button" className="city-name" aria-pressed={on}
+                key={c.subreddit} type="button" className={c.board ? "city-name" : "city-name later"} aria-pressed={on}
                 onMouseEnter={() => onActive(c.subreddit)} onFocus={() => onActive(c.subreddit)}
-                onClick={() => onOpen(c.subreddit)}
+                onClick={() => choose(c)}
               >
                 {c.name}
-                {on && <Icon name="arrow" size={36} stroke={2.6} />}
+                {/* The arrow promises a board; a city without one gets its note instead, once chosen. */}
+                {on && c.board && <Icon name="arrow" size={36} stroke={2.6} />}
+                {soonCity?.subreddit === c.subreddit && <span className="city-soon pop" aria-hidden="true">Coming soon</span>}
               </button>
             );
           })}
+          {/* Said once, politely, when a city without a board is chosen; the
+              note beside the name is the same words for the eye. */}
+          <p className="sr" aria-live="polite">
+            {soonCity ? `${soonCity.name} is coming soon. Its leaderboard has not been added yet.` : ""}
+          </p>
           {!cities && !citiesError && [0, 1, 2].map((i) => <span key={i} className="city-name skel" aria-hidden="true">&nbsp;</span>)}
           {citiesError && (
             <p className="cities-err" role="alert">

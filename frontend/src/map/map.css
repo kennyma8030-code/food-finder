@@ -1,6 +1,6 @@
 /* Loaded with MapLibre itself; what must be there before it arrives (the
    stage, the credit) is in styles/global.css. */
-.map { position: absolute; inset: 0; font-family: var(--body) }
+.map { position: absolute; inset: 0; font-family: var(--map-face) }
 .map:not(.live) { pointer-events: none }
 .map:not(.live) .maplibregl-ctrl { display: none }
 
@@ -16,8 +16,9 @@
   overflow: visible; filter: drop-shadow(0 2px 3px rgba(21, 23, 26, .3)); transform-origin: 50% 100%; transition: transform .2s ease;
 }
 /* Orange at the top deepening to the tip, a dark ink edge, a soft highlight
-   on the bulb and a white upvote arrow. */
-.pin-body { fill: url(#pin-fill); stroke: rgba(26, 26, 27, .65); stroke-width: 1.5; stroke-linejoin: round }
+   on the bulb and a white upvote arrow. The edge is the theme's, darker at
+   night, so a pin keeps its outline on dark land and on light. */
+.pin-body { fill: url(#pin-fill); stroke: var(--pin-edge); stroke-width: 1.5; stroke-linejoin: round }
 .pin-shine { fill: #fff; opacity: .28 }
 .pin-arrow { fill: #fff; transition: fill .2s ease }
 /* Lit by hover or selection: it grows from its tip, gains a white ring and
@@ -29,8 +30,8 @@
 .pin.on .pin-arrow { fill: #FFD9C7 }
 .pin-tag {
   display: none; position: absolute; left: 42px; bottom: 6px; white-space: nowrap;
-  padding: 5px 12px; border-radius: 10px; background: var(--surface); color: var(--ink);
-  font-family: var(--display); font-weight: 700; font-size: 15px; box-shadow: 0 6px 18px rgba(21, 23, 26, .3);
+  padding: 5px 12px; border-radius: 10px; background: var(--raise); color: var(--ink); border: 1px solid var(--line);
+  font-family: var(--display); font-weight: 700; font-size: 15px; box-shadow: var(--shadow-card);
   pointer-events: none;
 }
 .pin.on .pin-tag { display: block }
@@ -38,18 +39,33 @@
 .pin:focus-visible .pin-halo { opacity: 1; stroke: var(--ink) }
 
 .pin-minor {
-  width: 12px; height: 12px; border-radius: 50%; background: #FF4500; border: 1.5px solid rgba(26, 26, 27, .65);
+  width: 12px; height: 12px; border-radius: 50%; background: #FF4500; border: 1.5px solid var(--pin-edge);
   box-shadow: 0 2px 6px rgba(21, 23, 26, .25);
 }
 
-/* The zoom buttons, in the page's own shapes. */
+/* The zoom buttons, in the page's own shapes and the theme's colours.
+   MapLibre draws its icons as dark pictures, which vanish on a night
+   surface, so they are replaced by masks filled with the ink. */
 .map .maplibregl-ctrl-bottom-right { right: 14px; bottom: 34px }
+.map .maplibregl-ctrl-bottom-right .maplibregl-ctrl { margin: 0 }
 .map .maplibregl-ctrl-group {
   border-radius: 14px; overflow: hidden; background: var(--surface);
-  box-shadow: 0 6px 18px rgba(21, 23, 26, .16); border: 1px solid var(--line);
+  box-shadow: var(--lift); border: 1px solid var(--line);
 }
-.map .maplibregl-ctrl-group button { width: 44px; height: 44px }
+.map .maplibregl-ctrl-group button { width: 44px; height: 44px; color: var(--ink) }
 .map .maplibregl-ctrl-group button + button { border-top: 1px solid var(--line) }
+.map .maplibregl-ctrl-group button:not(:disabled):hover { background-color: var(--line) }
+/* MapLibre's own icon rules are more specific than any selector here and
+   change with the system's colour scheme, so the picture is struck out outright. */
+.map .maplibregl-ctrl-group button .maplibregl-ctrl-icon {
+  background: currentColor; background-image: none !important; -webkit-mask: var(--icon) center / 18px 18px no-repeat; mask: var(--icon) center / 18px 18px no-repeat;
+}
+.map .maplibregl-ctrl-zoom-in {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E");
+}
+.map .maplibregl-ctrl-zoom-out {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M5 12h14'/%3E%3C/svg%3E");
+}
 
 @media (max-width: 720px) {
   /* The sheet covers the bottom of the map, so the zoom buttons go: two
