@@ -30,6 +30,8 @@ async function readDetail(res: Response): Promise<string> {
 // One trip to the sign-in route between the several requests a screen makes
 // at once, and the way back from it (lib/signin.ts, Departure).
 const trip = new Departure();
+/** Whether that trip is under way, for the loading screen to stay up for. */
+export const signInTrip = { subscribe: trip.subscribe, leaving: () => trip.leaving };
 // Long enough for a slow navigation to replace the page, after which
 // nothing here runs; short enough that one which never happens is not a
 // screen that loads forever.
@@ -108,7 +110,13 @@ const key = (k: string) => encodeURIComponent(k);
 // The request is NOT tied to any caller's AbortSignal: it is shared, and
 // useFetch already discards results for a caller that has moved on.
 const TTL = 5 * 60_000;
-const memo = new Map<string, { at: number; value: Promise<unknown> }>();
+interface Entry {
+  at: number;
+  value: Promise<unknown>;
+  /** Set once the request has answered, so a reader can take it without waiting a tick. */
+  settled?: { value: unknown };
+}
+const memo = new Map<string, Entry>();
 
 function cached<T>(what: string, load: () => Promise<T>, city: string = currentCity()): Promise<T> {
   // A key names a place only within its city.
@@ -116,24 +124,82 @@ function cached<T>(what: string, load: () => Promise<T>, city: string = currentC
   const hit = memo.get(id);
   if (hit && Date.now() - hit.at < TTL) return hit.value as Promise<T>;
   const value = load();
-  memo.set(id, { at: Date.now(), value });
-  value.catch(() => memo.delete(id)); // never cache a failure
+  const entry: Entry = { at: Date.now(), value };
+  memo.set(id, entry);
+  value.then(
+    (v) => void (entry.settled = { value: v }),
+    () => void (memo.get(id) === entry && memo.delete(id)), // never cache a failure
+  );
   return value;
 }
 
+// ---- A city's first page of ranking, shared ----
+// The landing page reads each city's default ranking ahead of the visitor
+// (hooks/usePrefetch.ts), and the city view's first page asks for the same
+// thing, so both go through the memo under the request's own path. The
+// request is never tied to a caller's AbortSignal: the route changing aborts
+// the city view's call, and that must neither cancel what the prefetcher
+// started nor fail the entry for the next reader. Each caller instead stops
+// waiting for it when its own signal fires. Only for a first page with no
+// filters: every other ranking read stays as it was.
+
+const aborted = () => new DOMException("Aborted", "AbortError");
+
+function until<T>(p: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return p;
+  return new Promise<T>((resolve, reject) => {
+    if (signal.aborted) return reject(aborted());
+    const stop = () => reject(aborted());
+    signal.addEventListener("abort", stop, { once: true });
+    p.then(
+      (v) => { signal.removeEventListener("abort", stop); resolve(v); },
+      (e: unknown) => { signal.removeEventListener("abort", stop); reject(e); },
+    );
+  });
+}
+
+const pageId = (path: string) => `page|${path}`;
+
+/** The answer to a shared first page if it is already here, else undefined. */
+export function peekPage<T>(path: string, city: string = currentCity()): T | undefined {
+  const e = memo.get(`${city}|${pageId(path)}`);
+  return e?.settled && Date.now() - e.at < TTL ? (e.settled.value as T) : undefined;
+}
+
+/** Drops a shared first page, so the next ask for it goes to the API (a retry). */
+export function forgetPage(path: string, city: string = currentCity()): void {
+  memo.delete(`${city}|${pageId(path)}`);
+}
+
+export const ledgerPath = (f: Filters, limit = 50, offset = 0) => `/api/ledger?${ledgerParams(f, limit, offset)}`;
+
+export function boardsPath(
+  board: BoardId, window: WindowDays, cuisine: string, borough: string, limit = 50, offset = 0,
+): string {
+  const p = new URLSearchParams({ board, window: String(window), limit: String(limit) });
+  if (offset) p.set("offset", String(offset));
+  if (cuisine) p.set("cuisine", cuisine);
+  if (borough) p.set("borough", borough);
+  return `/api/boards?${p}`;
+}
+
 export const api = {
-  ledger: (f: Filters, signal?: AbortSignal, limit = 50, city?: string, offset = 0) =>
-    get<LedgerResponse>(`/api/ledger?${ledgerParams(f, limit, offset)}`, signal, city),
+  /** `share` is for an unfiltered first page only; see "A city's first page of ranking, shared". */
+  ledger: (f: Filters, signal?: AbortSignal, limit = 50, city?: string, offset = 0, share = false) => {
+    const path = ledgerPath(f, limit, offset);
+    if (!share) return get<LedgerResponse>(path, signal, city);
+    const c = city ?? currentCity();
+    return until(cached(pageId(path), () => get<LedgerResponse>(path, undefined, c), c), signal);
+  },
   /** Restaurants ranked by the rating. The window only sets the counts beside each row. */
   boards: (
     board: BoardId, window: WindowDays, cuisine: string, borough: string, signal?: AbortSignal, limit = 50, city?: string,
-    offset = 0,
+    offset = 0, share = false,
   ) => {
-    const p = new URLSearchParams({ board, window: String(window), limit: String(limit) });
-    if (offset) p.set("offset", String(offset));
-    if (cuisine) p.set("cuisine", cuisine);
-    if (borough) p.set("borough", borough);
-    return calmly(get<BoardResponse>(`/api/boards?${p}`, signal, city));
+    const path = boardsPath(board, window, cuisine, borough, limit, offset);
+    if (!share) return calmly(get<BoardResponse>(path, signal, city));
+    const c = city ?? currentCity();
+    return until(cached(pageId(path), () => calmly(get<BoardResponse>(path, undefined, c)), c), signal);
   },
   /** A city's best-liked few, for the card beside its name on the landing
    *  page. Rated places only: the card prints a percentage for each, and the

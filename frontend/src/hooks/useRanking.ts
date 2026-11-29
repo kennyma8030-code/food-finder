@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, ledgerParams } from "../api/client";
-import type { LedgerItem, RatingLines, WindowDays } from "../api/types";
+import { api, boardsPath, forgetPage, ledgerParams, ledgerPath, peekPage } from "../api/client";
+import type { BoardResponse, LedgerItem, LedgerResponse, RatingLines, WindowDays } from "../api/types";
 import { NO_TAIL, RANKING_PAGE, hasMore, withPage, type Tail } from "../lib/paging";
 import { sortOf } from "../lib/sorts";
-import { ledgerFilters, type Route } from "../state/route";
+import { DEFAULT_SORT, ledgerFilters, type Route } from "../state/route";
 import { useFetch } from "./useFetch";
 
 interface Ranked {
@@ -45,6 +45,51 @@ interface More {
 const NO_MORE: More = { key: null, tail: NO_TAIL, loading: false, error: null };
 const keyOf = (i: LedgerItem) => i.entity_key;
 
+// A city opened fresh: its default sort, that sort's own period, no filters.
+// Only this first page is shared with the landing page's read-ahead
+// (hooks/usePrefetch.ts); anything the reader has narrowed, and every page
+// after the first, is asked for as it always was.
+const isDefault = (r: Route) =>
+  r.sort === DEFAULT_SORT && r.window === null && !r.topic && !r.cuisine && !r.borough && !r.needs.length && !r.flaws.length;
+
+// One Ranked per answer, so the list a memo hit draws and the one the load
+// returns for the same answer are the same objects and nothing downstream
+// sees a change.
+const shapes = new WeakMap<object, Ranked>();
+function shaped(d: BoardResponse | LedgerResponse): Ranked {
+  let r = shapes.get(d);
+  if (!r) shapes.set(d, (r = { items: d.items, total: d.total, lines: "lines" in d ? d.lines : null }));
+  return r;
+}
+
+/** Where `route`'s ranking is asked for: the path, which is also what the shared first page is kept under. */
+function pathOf(route: Route, offset: number): string {
+  const sort = sortOf(route.sort);
+  const window = route.window ?? sort.window;
+  return sort.board
+    ? boardsPath(sort.board, window, route.cuisine, route.borough, RANKING_PAGE, offset)
+    : ledgerPath(ledgerFilters(route, window), RANKING_PAGE, offset);
+}
+
+/** One page of `route`'s ranking. The first page of a freshly opened city is
+ *  shared with whoever else asks for it (api/client.ts). */
+export async function readRanking(route: Route, offset: number, signal?: AbortSignal): Promise<Ranked> {
+  const sort = sortOf(route.sort);
+  const window = route.window ?? sort.window;
+  const share = offset === 0 && isDefault(route);
+  if (sort.board) {
+    return shaped(await api.boards(sort.board, window, route.cuisine, route.borough, signal, RANKING_PAGE, route.city, offset, share));
+  }
+  return shaped(await api.ledger(ledgerFilters(route, window), signal, RANKING_PAGE, route.city, offset, share));
+}
+
+/** The first page, if the landing page has already read it. */
+function readyRanking(route: Route): Ranked | undefined {
+  if (!isDefault(route)) return undefined;
+  const d = peekPage<BoardResponse | LedgerResponse>(pathOf(route, 0), route.city);
+  return d && shaped(d);
+}
+
 /**
  * The one ranked list the city view shows, for whichever sort is chosen,
  * read a page at a time down to its last place. The list and the map's pins
@@ -63,18 +108,11 @@ export function useRanking(route: Route, enabled: boolean): Ranking {
     : ledgerParams(filters);
   const key = enabled ? `${route.city}|${query}|${attempt}` : null;
 
-  const page = async (offset: number, signal: AbortSignal): Promise<Ranked> => {
-    if (sort.board) {
-      const d = await api.boards(sort.board, window, route.cuisine, route.borough, signal, RANKING_PAGE, undefined, offset);
-      return { items: d.items, total: d.total, lines: d.lines };
-    }
-    const d = await api.ledger(filters, signal, RANKING_PAGE, undefined, offset);
-    return { items: d.items, total: d.total, lines: null };
-  };
+  const page = (offset: number, signal: AbortSignal) => readRanking(route, offset, signal);
   const pageRef = useRef(page);
   pageRef.current = page;
 
-  const state = useFetch<Ranked>(key, (signal) => page(0, signal));
+  const state = useFetch<Ranked>(key, (signal) => page(0, signal), () => readyRanking(route));
 
   // ---- The pages after the first. They belong to one key: a new sort or
   // filter drops them, and an answer for the old one is thrown away, because
@@ -112,7 +150,13 @@ export function useRanking(route: Route, enabled: boolean): Ranking {
   const sameCity = state.dataKey?.startsWith(`${route.city}|`) ?? false;
   const shown = state.data && !state.error && (state.current || (state.loading && sameCity)) ? state.data : NONE;
   const items = useMemo(() => (tail.items.length ? [...shown.items, ...tail.items] : shown.items), [shown.items, tail.items]);
-  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+  // A retry has to reach the API, so the shared first page is dropped first.
+  const forget = useRef(() => {});
+  forget.current = () => forgetPage(pathOf(route, 0), route.city);
+  const retry = useCallback(() => {
+    forget.current();
+    setAttempt((n) => n + 1);
+  }, []);
 
   return {
     items, total: tail.total ?? shown.total, lines: shown.lines, lead: shown.items,

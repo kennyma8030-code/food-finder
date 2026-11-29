@@ -11,11 +11,14 @@ import { useCities } from "./hooks/useCities";
 import { useFacets } from "./hooks/useFacets";
 import { useFetch } from "./hooks/useFetch";
 import { useHoverPreview } from "./hooks/useHoverPreview";
+import { useLoadingScreen } from "./hooks/useLoadingScreen";
+import { usePrefetch } from "./hooks/usePrefetch";
 import { useRanking } from "./hooks/useRanking";
 import { useRestaurant } from "./hooks/useRestaurant";
 import { useRoute } from "./hooks/useRoute";
 import { useTheme } from "./hooks/useTheme";
 import { useViewport } from "./hooks/useViewport";
+import { useWall } from "./hooks/useWall";
 import { cityView, pinBounds } from "./lib/cities";
 import { BOARD, cityLayout, mapSides } from "./lib/layout";
 import { PIN_LIMIT } from "./lib/paging";
@@ -64,6 +67,18 @@ export default function App() {
   const [preview, setPreview] = useState(HOME);
   const previewBoard = cities.data ? cities.data.some((c) => c.subreddit === preview) : preview === HOME;
   const previewTop = useFetch(inCity || !previewBoard ? null : `top|${preview}`, () => api.cityTop(preview));
+
+  // What the landing page draws behind its title: the wall's cards, the
+  // cities, and the pins above. The loading screen (index.html) holds until
+  // each has answered, however it answered.
+  const wall = useWall(!inCity);
+  const lifted = useLoadingScreen(inCity ? "other" : "home", {
+    wall: wall.settled, cities: !cities.loading, pins: inCity || !previewBoard || !previewTop.loading,
+  });
+  // With the screen down and the landing page showing, each city's default
+  // ranking is read ahead, so opening one has its list already.
+  const boards = useMemo(() => cities.data?.map((c) => c.subreddit) ?? null, [cities.data]);
+  usePrefetch(boards, preview, lifted && !inCity);
 
   const facets = useFacets(inCity ? route.city : null);
   // A search lists its own answer in the panel (SearchResults), so the
@@ -244,7 +259,7 @@ export default function App() {
       </div>
 
       <Home
-        cities={cities.data} citiesError={cities.error} active={preview} onActive={setPreview}
+        cities={cities.data} pool={wall.pool} citiesError={cities.error} active={preview} onActive={setPreview}
         onOpen={openCity} onPlace={(city, place) => go({ city, place })} onSearch={(city, q) => go({ city, q })}
         hidden={inCity} theme={theme} onTheme={flipTheme}
       />

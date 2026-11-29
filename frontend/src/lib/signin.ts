@@ -74,8 +74,26 @@ export function sendToSignIn(body: unknown, env: SignInEnv): boolean {
  * retried from, and lets the next refusal start a new trip.
  */
 export class Departure {
-  leaving = false;
+  private going = false;
+  private listeners = new Set<() => void>();
   private waiting = new Set<(reason: Error) => void>();
+
+  get leaving(): boolean {
+    return this.going;
+  }
+
+  set leaving(on: boolean) {
+    if (on === this.going) return;
+    this.going = on;
+    this.listeners.forEach((l) => l());
+  }
+
+  /** For whatever shows the trip (the loading screen): called when `leaving`
+   *  changes. Returns the way to stop listening. */
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => void this.listeners.delete(listener);
+  };
 
   /** Pending until `back`; then rejected with its reason. */
   wait(): Promise<never> {

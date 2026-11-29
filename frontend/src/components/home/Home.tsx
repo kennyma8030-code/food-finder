@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { City } from "../../api/types";
+import type { WallCard } from "../../lib/wall";
 import { BRAND, TAGLINE } from "../../brand";
-import { useWall } from "../../hooks/useWall";
 import { cityLineup, type LineupCity } from "../../lib/cities";
 import { countWord } from "../../lib/format";
 import { stepIndex, wheelGestures } from "../../lib/gesture";
@@ -15,6 +15,8 @@ import "./Home.css";
 
 interface Props {
   cities: City[] | null;
+  /** The wall's cards (hooks/useWall.ts), read by App so it can tell when they have answered. */
+  pool: WallCard[];
   citiesError: string | null;
   /** The city highlighted in the list, which the map behind is showing. */
   active: string;
@@ -59,14 +61,13 @@ const SWIPE_PX = 40;
  * board: a city the API does not list is named, and choosing it says it is
  * coming soon instead of opening a board that is not there.
  */
-export function Home({ cities, citiesError, active, onActive, onOpen, onPlace, onSearch, hidden, theme, onTheme }: Props) {
+export function Home({ cities, pool, citiesError, active, onActive, onOpen, onPlace, onSearch, hidden, theme, onTheme }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const hero = useRef<HTMLElement>(null);
   const list = useRef<HTMLElement>(null);
   // Where the page was scrolled to, read before it is taken out of the flow.
   const lastY = useRef(0);
   const wasHidden = useRef(hidden);
-  const pool = useWall(!hidden);
   const lineup = useMemo(() => (cities ? cityLineup(cities) : null), [cities]);
 
   // The coming-soon city last chosen, whose note is showing, and how many

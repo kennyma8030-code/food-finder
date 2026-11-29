@@ -17,9 +17,12 @@ const quiet = <T,>(p: Promise<T>, fallback: T): Promise<T> => p.catch(() => fall
  * dealt out when everything has answered, because cards arriving one source
  * at a time would make the columns jump. A source that fails is left out;
  * if they all do the wall is simply empty behind the title.
+ * `settled` says they have all answered, well or not, because an empty pool
+ * cannot tell a wall that failed from one still being fetched.
  */
-export function useWall(enabled: boolean): WallCard[] {
+export function useWall(enabled: boolean): { pool: WallCard[]; settled: boolean } {
   const [pool, setPool] = useState<WallCard[]>([]);
+  const [settled, setSettled] = useState(false);
 
   useEffect(() => {
     if (!enabled || pool.length) return;
@@ -35,10 +38,11 @@ export function useWall(enabled: boolean): WallCard[] {
       talkedAbout,
     ]).then(([feed, loved, talked]) => {
       if (ctl.signal.aborted) return;
+      setSettled(true);
       setPool(wallPool(wallQuotes(feed, HOME), [wallPlaces("loved", loved), wallPlaces("talked", talked)]));
     });
     return () => ctl.abort();
   }, [enabled, pool.length]);
 
-  return pool;
+  return { pool, settled };
 }

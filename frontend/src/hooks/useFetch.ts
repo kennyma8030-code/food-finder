@@ -10,15 +10,30 @@ export type { FetchState } from "../lib/fresh";
  * key, and a failure clears it: after an error there is nothing from an
  * earlier key left to render under the new one. A null key means "nothing
  * to load".
+ *
+ * `peek` is for an answer that may already be in hand: if it returns one for
+ * the key, the hook starts from it, in the same render, with no request and
+ * no loading state. Without it a promise that is already settled still
+ * resolves a tick late, and the screen would show one frame of loading.
+ * `peek` must be cheap and must not return undefined for a real answer.
  */
-export function useFetch<T>(key: string | null, load: (signal: AbortSignal) => Promise<T>): FetchState<T> {
+export function useFetch<T>(
+  key: string | null, load: (signal: AbortSignal) => Promise<T>, peek?: () => T | undefined,
+): FetchState<T> {
   const [state, setState] = useState<FetchInner<T>>({ key: null, data: null, dataKey: null, error: null, loading: false });
   const loadRef = useRef(load);
   loadRef.current = load;
+  const peekRef = useRef(peek);
+  peekRef.current = peek;
 
   useEffect(() => {
     if (key === null) {
       setState({ key: null, data: null, dataKey: null, error: null, loading: false });
+      return;
+    }
+    const have = peekRef.current?.();
+    if (have !== undefined) {
+      setState({ key, data: have, dataKey: key, error: null, loading: false });
       return;
     }
     const ctl = new AbortController();
@@ -35,5 +50,7 @@ export function useFetch<T>(key: string | null, load: (signal: AbortSignal) => P
     return () => ctl.abort();
   }, [key]);
 
+  const have = key !== null && state.dataKey !== key ? peek?.() : undefined;
+  if (key !== null && have !== undefined) return fetchView({ key, data: have, dataKey: key, error: null, loading: false }, key);
   return fetchView(state, key);
 }

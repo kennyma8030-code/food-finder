@@ -20,17 +20,51 @@
         document.querySelector('meta[name="theme-color"]').setAttribute("content", theme === "day" ? "#EFEBE3" : "#151B22");
       })();
     </script>
+    <style>
+      /* The loading screen, drawn before any script has downloaded. Its two
+         colours are each theme's --ground and --ink (src/styles/tokens.css),
+         written out for the same reason as the script above, and chosen by
+         the data-theme that script has already set. Night is the default. */
+      #loading {
+        --bg: #151B22;
+        --fg: #E6E4DE;
+        position: fixed; inset: 0; z-index: 1000;
+        display: flex; align-items: center; justify-content: center;
+        background: var(--bg); color: var(--fg);
+        /* Not the webfont, which has not arrived and must not be waited for:
+           a bold grotesque close to Bricolage Grotesque. Named alone, so
+           the word does not change shape if the font lands while it is up. */
+        font: 800 14px/1 "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
+        letter-spacing: .34em; text-indent: .34em;
+      }
+      :root[data-theme="day"] #loading { --bg: #EFEBE3; --fg: #15171A; }
+      /* Lifting (hooks/useLoadingScreen.ts): fades, and no longer takes a click. */
+      #loading.lifting { opacity: 0; pointer-events: none; transition: opacity .3s ease }
+      @media (prefers-reduced-motion: reduce) { #loading.lifting { transition: none } }
+    </style>
     <!-- The name is set from src/brand.ts when the app starts. -->
     <title>Food Finder</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- Not render-blocking (media swaps to "all" once it has loaded): the
+         loading screen is the first paint, whatever the font host is doing. -->
     <link
-      rel="stylesheet"
+      rel="stylesheet" media="print" onload="this.media='all'"
       href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=Instrument+Sans:wght@500;600;700&family=Inter:wght@400;500;600&display=swap"
     />
+    <noscript>
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=Instrument+Sans:wght@500;600;700&family=Inter:wght@400;500;600&display=swap"
+      />
+    </noscript>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- Up from the first paint; the app lifts it (hooks/useLoadingScreen.ts).
+         The app beneath is inert, so it is neither read out nor focusable
+         until then, and the status is announced once. -->
+    <div id="loading" role="status">LOADING</div>
+    <div id="root" inert></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

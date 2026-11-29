@@ -17,6 +17,21 @@ function env(now: number, kept = new Map<string, string>(), store?: SignInEnv["s
   return { went, kept, e };
 }
 
+test("the trip can be watched: listeners hear it begin and come back, and only when it changes", () => {
+  const trip = new Departure();
+  let heard = 0;
+  const stop = trip.subscribe(() => heard++);
+  trip.leaving = true;
+  trip.leaving = true;
+  assert.equal(heard, 1);
+  trip.back(new Error("back"));
+  assert.equal(trip.leaving, false);
+  assert.equal(heard, 2);
+  stop();
+  trip.leaving = true;
+  assert.equal(heard, 2);
+});
+
 test("only the gate's own 401 counts as a refusal to sign in", () => {
   assert.equal(isSignInRefusal(401, refusal), true);
   assert.equal(isSignInRefusal(401, { detail: "bad or missing X-Admin-Token" }), false);
