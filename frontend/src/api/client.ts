@@ -1,5 +1,5 @@
 import type {
-  BoardId, CategoryVoice, BoardResponse, City, CommentSort, Extraction, Facets, Feed, LedgerItem, LedgerResponse, Mention, NameRow, Page, RatingCategory, RestaurantDetail, SearchMatched, SearchResponse, SearchVocabulary, Voice, WindowDays,
+  BoardId, CategoryVoice, BoardResponse, City, CommentQuery, Extraction, Facets, Feed, LedgerItem, LedgerResponse, Mention, NameRow, Page, RatingCategory, RestaurantDetail, SearchMatched, SearchResponse, SearchVocabulary, Voice, WindowDays,
 } from "./types";
 import type { Filters } from "../state/filters";
 import { currentCity, withCity } from "../state/city";
@@ -121,6 +121,12 @@ function cached<T>(what: string, load: () => Promise<T>, city: string = currentC
   return value;
 }
 
+/** A comment list's ordering as query parameters. The order and the
+ *  extraction are sent only when asked for, so a reader's request is the
+ *  one it always was. */
+const commentQuery = (q: CommentQuery) =>
+  `sort=${q.sort}` + (q.order ? `&order=${q.order}` : "") + (q.extraction ? "&extraction=true" : "");
+
 export const api = {
   ledger: (f: Filters, signal?: AbortSignal, limit = 50, city?: string, offset = 0) =>
     get<LedgerResponse>(`/api/ledger?${ledgerParams(f, limit, offset)}`, signal, city),
@@ -143,11 +149,11 @@ export const api = {
     cached("top3", () => calmly(get<BoardResponse>("/api/boards?board=top&rated=true&window=30&limit=3", undefined, city)), city),
   /** The comments behind one count of a rating. */
   voices: (
-    entityKey: string, voice: Voice | CategoryVoice, category: RatingCategory | null, sort: CommentSort, offset: number,
+    entityKey: string, voice: Voice | CategoryVoice, category: RatingCategory | null, q: CommentQuery, offset: number,
     limit = 50, signal?: AbortSignal,
   ) =>
     calmly(get<Page<Mention>>(
-      `/api/restaurants/${key(entityKey)}/voices?voice=${voice}&sort=${sort}&limit=${limit}&offset=${offset}` +
+      `/api/restaurants/${key(entityKey)}/voices?voice=${voice}&${commentQuery(q)}&limit=${limit}&offset=${offset}` +
         (category ? `&category=${category}` : ""),
       signal,
     )),
@@ -193,9 +199,9 @@ export const api = {
    *  get() adds the page's city, which picks the thread prompt whose rows are shown. */
   extraction: (itemId: string) =>
     cached(`x|${itemId}`, () => get<Extraction>(`/api/extractions/${key(itemId)}`)),
-  mentions: (entityKey: string, sort: CommentSort, offset: number, limit = 50, signal?: AbortSignal) =>
+  mentions: (entityKey: string, q: CommentQuery, offset: number, limit = 50, signal?: AbortSignal) =>
     get<Page<Mention>>(
-      `/api/restaurants/${key(entityKey)}/mentions?sort=${sort}&limit=${limit}&offset=${offset}`,
+      `/api/restaurants/${key(entityKey)}/mentions?${commentQuery(q)}&limit=${limit}&offset=${offset}`,
       signal,
     ),
   /** One city's posts and comments, newest first. Not memoized: it is live. */
