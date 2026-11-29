@@ -41,6 +41,11 @@ STATE_SECONDS = 600
 # window's worth of tabs, few enough that abandoned attempts cannot pile up
 # cookies until the server refuses the request for its header size.
 MAX_PENDING = 5
+# The most of `next` a state cookie keeps. safe_next allows 2000 characters,
+# and five cookies of that are some 14 KB of Cookie header on every request,
+# which the edge may refuse outright, /auth/login included. A longer path
+# lands on the front page instead.
+STATE_NEXT_MAX = 256
 TOKEN_TIMEOUT = 10
 
 SIGN_IN = '<a href="/auth/login">Sign in</a>'
@@ -156,7 +161,10 @@ def login(request: Request, config: Gate, next_path: Annotated[Optional[str], Qu
                      if name.startswith(auth.STATE_COOKIE))
     for _, name in pending[:max(0, len(pending) - (MAX_PENDING - 1))]:
         response.delete_cookie(name, **auth.cookie_attrs())      # oldest first
-    value = auth._b64(json.dumps({"state": state, "next": auth.safe_next(next_path),
+    target = auth.safe_next(next_path)
+    if len(target) > STATE_NEXT_MAX:
+        target = "/"
+    value = auth._b64(json.dumps({"state": state, "next": target,
                                   "at": int(time.time())}).encode("utf-8"))
     response.set_cookie(auth.state_cookie(state), value, max_age=STATE_SECONDS,
                         **auth.cookie_attrs())

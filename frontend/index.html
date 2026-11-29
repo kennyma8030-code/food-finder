@@ -38,6 +38,12 @@
         letter-spacing: .34em; text-indent: .34em;
       }
       :root[data-theme="day"] #loading { --bg: #EFEBE3; --fg: #15171A; }
+      /* The same element when the app never started (script below). */
+      #loading.failed {
+        flex-direction: column; gap: 12px; text-align: center; padding: 0 16px;
+        font-weight: 600; font-size: 16px; line-height: 1.4; letter-spacing: 0; text-indent: 0;
+      }
+      #loading.failed a { color: inherit }
       /* Lifting (hooks/useLoadingScreen.ts): fades, and no longer takes a click. */
       #loading.lifting { opacity: 0; pointer-events: none; transition: opacity .3s ease }
       @media (prefers-reduced-motion: reduce) { #loading.lifting { transition: none } }
@@ -65,6 +71,32 @@
          until then, and the status is announced once. -->
     <div id="loading" role="status">LOADING</div>
     <div id="root" inert></div>
+    <script>
+      // The way out if the app never starts: a bundle that will not load (a
+      // deploy removed the hashed file this page names, the network dropped),
+      // a throw on the first render, or nothing at all by BAIL_MS. Independent
+      // of the bundle on purpose. Once the app has mounted it sets data-live
+      // on the screen and owns lifting it from then on, the sign-in trip
+      // included, so none of this runs after that.
+      (function () {
+        var BAIL_MS = 15000;
+        function fail() {
+          var el = document.getElementById("loading");
+          if (!el || el.hasAttribute("data-live") || el.classList.contains("failed")) return;
+          el.classList.add("failed");
+          el.textContent = "The page could not be loaded. ";
+          var a = document.createElement("a");
+          a.href = window.location.href;
+          a.textContent = "Reload";
+          el.appendChild(a);
+          document.getElementById("root").removeAttribute("inert");
+        }
+        // Capture: a script that fails to load fires error on itself and does not bubble.
+        window.addEventListener("error", fail, true);
+        window.addEventListener("unhandledrejection", fail);
+        window.setTimeout(fail, BAIL_MS);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

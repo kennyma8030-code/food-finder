@@ -128,7 +128,7 @@ def load(env: Mapping[str, str]) -> Optional[Config]:
     try:
         parts = urlsplit(public_url)
         local = parts.hostname in ("localhost", "127.0.0.1")
-        well_formed = bool(parts.hostname) and (parts.port or 1) > 0 and not parts.username
+        well_formed = bool(parts.hostname) and (parts.port is None or parts.port > 0) and not parts.username
     except ValueError:
         # urlsplit refuses some spellings outright (an unclosed bracket, a
         # port that is not a number); that is a bad PUBLIC_URL like any other.

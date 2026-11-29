@@ -297,6 +297,22 @@ class Gated(unittest.TestCase):
         self.assertIn(auth.state_cookie(kept), self.pending())
         self.assertIn(auth.state_cookie(newest), self.pending())
 
+    def test_state_cookies_stay_small_however_long_the_next(self):
+        long_next = "/" + "a" * 1900
+        now = time.time()
+        for i in range(auth_routes.MAX_PENDING + 2):
+            with mock.patch.object(auth_routes.time, "time", return_value=now + i):
+                self.start(long_next)
+        self.assertEqual(len(self.pending()), auth_routes.MAX_PENDING)
+        header = "; ".join(f"{c.name}={c.value}" for c in self.client.cookies.jar)
+        self.assertLess(len(header), 4096 // 2, len(header))
+        # A path that fits is still kept; one that does not lands on the front page.
+        kept = "/?subreddit=FoodNYC&place=" + "b" * 100
+        self.client.cookies.clear()
+        self.assertEqual(self.finish(self.start(kept))[0].headers["location"], kept)
+        self.client.cookies.clear()
+        self.assertEqual(self.finish(self.start(long_next))[0].headers["location"], "/")
+
     # -- the wrong hostname
 
     def test_another_hostname_is_sent_to_the_public_one_before_anything_else(self):
@@ -591,7 +607,7 @@ class Configuration(unittest.TestCase):
                        {"PUBLIC_URL": "https://eats.example/app"},
                        # Spellings urlsplit raises on, rather than parses.
                        {"PUBLIC_URL": "https://[eats.example"}, {"PUBLIC_URL": "https://eats.example:port"},
-                       {"PUBLIC_URL": "https://eats.example:99999"}, {"PUBLIC_URL": "https://"},
+                       {"PUBLIC_URL": "https://eats.example:99999"}, {"PUBLIC_URL": "https://eats.example:0"}, {"PUBLIC_URL": "https://"},
                        {"PUBLIC_URL": "https://user@eats.example"},
                        {"SESSION_DAYS": "0"}, {"SESSION_DAYS": "-1"}, {"SESSION_DAYS": "a week"},
                        {"SESSION_DAYS": "nan"}, {"SESSION_DAYS": "inf"}):

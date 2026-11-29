@@ -42,6 +42,19 @@ export interface SignInEnv {
   go: (url: string) => void;
 }
 
+/** Forgets the last trip. For a page that came back from one without a
+ *  sign-in having been tried (restored from the back/forward cache, or the
+ *  navigation never happened): the refusal it meets next is not a sign-in
+ *  that failed to hold, and must not be held to the quiet period. A fresh
+ *  page load keeps the mark, which is the loop this guards against. */
+export function clearTrip(store: SignInEnv["store"]): void {
+  try {
+    store?.setItem(MARK, "0");
+  } catch {
+    /* blocked: there was no mark to clear */
+  }
+}
+
 /** Go and sign in, once. False when the page was just there and is back at
  *  the same refusal, so the caller shows an error instead of looping. */
 export function sendToSignIn(body: unknown, env: SignInEnv): boolean {
@@ -95,12 +108,24 @@ export class Departure {
     return () => void this.listeners.delete(listener);
   };
 
+  private timer: ReturnType<typeof setTimeout> | undefined;
+
+  /** Starts a trip, and fails it with `reason` after `ms` if the page is
+   *  still here. The timer belongs to this trip: `back` clears it, so a
+   *  timer left from an earlier trip cannot fail a later one. */
+  leave(ms: number, reason: Error): void {
+    clearTimeout(this.timer);
+    this.leaving = true;
+    this.timer = setTimeout(() => this.back(reason), ms);
+  }
+
   /** Pending until `back`; then rejected with its reason. */
   wait(): Promise<never> {
     return new Promise<never>((_, reject) => this.waiting.add(reject));
   }
 
   back(reason: Error): void {
+    clearTimeout(this.timer);
     this.leaving = false;
     const waiting = [...this.waiting];
     this.waiting.clear();

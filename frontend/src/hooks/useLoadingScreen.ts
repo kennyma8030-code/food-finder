@@ -37,6 +37,11 @@ export function useLoadingScreen(route: RouteKind, settled: Sources): boolean {
   const [elapsed, setElapsed] = useState(() => performance.now());
   const [done, setDone] = useState(lifted);
 
+  // From here the app owns the screen; the fallback in index.html stands down.
+  useEffect(() => {
+    document.getElementById("loading")?.setAttribute("data-live", "");
+  }, []);
+
   // The cap is a moment on the page's clock, not a delay from now.
   useEffect(() => {
     if (done) return;

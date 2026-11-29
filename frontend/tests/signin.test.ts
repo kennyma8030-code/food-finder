@@ -2,7 +2,7 @@
 // not round and round. Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Departure, isSignInRefusal, sendToSignIn, signInUrl, type SignInEnv } from "../src/lib/signin.ts";
+import { Departure, clearTrip, isSignInRefusal, sendToSignIn, signInUrl, type SignInEnv } from "../src/lib/signin.ts";
 
 const refusal = { error: "sign in", login: "/auth/login" };
 const here = { pathname: "/", search: "?subreddit=FoodNYC&place=katzs delicatessen" };
@@ -64,6 +64,46 @@ test("the page goes to sign in once, and not again while that is fresh", () => {
   const later = env(1_000_000 + 8 * 86_400_000, first.kept);
   assert.equal(sendToSignIn(refusal, later.e), true);
   assert.equal(later.went.length, 1);
+});
+
+test("coming back from a trip without signing in lets the next refusal go again at once", () => {
+  const first = env(1_000_000);
+  assert.equal(sendToSignIn(refusal, first.e), true);
+  // The page is restored from the back/forward cache a moment later.
+  clearTrip(first.e.store);
+  const retry = env(1_002_000, first.kept);
+  assert.equal(sendToSignIn(refusal, retry.e), true);
+  assert.equal(retry.went.length, 1);
+  // The loop guard still holds for a fresh page load right after a trip that
+  // was refused again: nothing cleared the mark.
+  const loaded = env(1_003_000, retry.kept);
+  assert.equal(sendToSignIn(refusal, loaded.e), false);
+  // Blocked storage is not an error here.
+  clearTrip(null);
+  clearTrip({ getItem: () => null, setItem: () => { throw new Error("denied"); } });
+});
+
+test("a leave timer from an earlier trip cannot fail a later one", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const trip = new Departure();
+  trip.leave(20_000, new Error("first"));
+  const first = trip.wait().catch((e: Error) => e.message);
+  // The page is restored from the cache before the timer fires: that ends trip 1.
+  trip.back(new Error("restored"));
+  assert.equal(await first, "restored");
+  t.mock.timers.tick(10_000);
+  trip.leave(20_000, new Error("second"));
+  let failed: string | null = null;
+  trip.wait().catch((e: Error) => { failed = e.message; });
+  // Past trip 1's deadline but not trip 2's.
+  t.mock.timers.tick(12_000);
+  await Promise.resolve();
+  assert.equal(failed, null);
+  assert.equal(trip.leaving, true);
+  t.mock.timers.tick(8_000);
+  await Promise.resolve();
+  assert.equal(failed, "second");
+  assert.equal(trip.leaving, false);
 });
 
 test("blocked or missing storage does not stop the first trip", () => {

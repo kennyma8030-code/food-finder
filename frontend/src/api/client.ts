@@ -3,7 +3,7 @@ import type {
 } from "./types";
 import type { Filters } from "../state/filters";
 import { currentCity, withCity } from "../state/city";
-import { Departure, isSignInRefusal, sendToSignIn, SIGN_IN_NEEDED, SIGN_IN_STUCK } from "../lib/signin";
+import { Departure, clearTrip, isSignInRefusal, sendToSignIn, SIGN_IN_NEEDED, SIGN_IN_STUCK } from "../lib/signin";
 
 const BASE: string = import.meta.env.VITE_API_BASE ?? "";
 
@@ -36,7 +36,18 @@ export const signInTrip = { subscribe: trip.subscribe, leaving: () => trip.leavi
 // nothing here runs; short enough that one which never happens is not a
 // screen that loads forever.
 const LEAVE_MS = 20_000;
-const cameBack = () => trip.back(new ApiError(SIGN_IN_NEEDED, 401));
+const tripStore = (): Storage | null => {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return null; // blocked; sendToSignIn copes without it
+  }
+};
+// Back from a trip that signed nobody in: the next refusal may start another.
+const cameBack = () => {
+  clearTrip(tripStore());
+  trip.back(new ApiError(SIGN_IN_NEEDED, 401));
+};
 
 // A page restored from the back/forward cache is this same page, timers
 // frozen and requests still waiting, shown again after the visitor backed
@@ -54,17 +65,11 @@ if (typeof window !== "undefined") {
  *  signing in was just tried and did not hold. */
 async function signIn(body: unknown): Promise<never> {
   if (!trip.leaving) {
-    let store: Storage | null = null;
-    try {
-      store = window.sessionStorage;
-    } catch {
-      /* blocked; sendToSignIn copes without it */
-    }
-    trip.leaving = sendToSignIn(body, {
-      now: Date.now(), here: window.location, store, go: (url) => window.location.assign(url),
+    const going = sendToSignIn(body, {
+      now: Date.now(), here: window.location, store: tripStore(), go: (url) => window.location.assign(url),
     });
-    if (!trip.leaving) throw new ApiError(SIGN_IN_STUCK, 401);
-    window.setTimeout(cameBack, LEAVE_MS);
+    if (!going) throw new ApiError(SIGN_IN_STUCK, 401);
+    trip.leave(LEAVE_MS, new ApiError(SIGN_IN_NEEDED, 401));
   }
   return trip.wait();
 }
@@ -110,21 +115,27 @@ const key = (k: string) => encodeURIComponent(k);
 // The request is NOT tied to any caller's AbortSignal: it is shared, and
 // useFetch already discards results for a caller that has moved on.
 const TTL = 5 * 60_000;
+// A shared first page of a ranking lives only this long. The list's later
+// pages are fetched fresh as the reader scrolls, so an old first page would
+// sit above newer ones in one list; a minute is how long the server itself
+// keeps a ranking (app/rankcache.py), so this serves nothing it would not.
+const PAGE_TTL = 60_000;
 interface Entry {
   at: number;
+  ttl: number;
   value: Promise<unknown>;
   /** Set once the request has answered, so a reader can take it without waiting a tick. */
   settled?: { value: unknown };
 }
 const memo = new Map<string, Entry>();
 
-function cached<T>(what: string, load: () => Promise<T>, city: string = currentCity()): Promise<T> {
+function cached<T>(what: string, load: () => Promise<T>, city: string = currentCity(), ttl = TTL): Promise<T> {
   // A key names a place only within its city.
   const id = `${city}|${what}`;
   const hit = memo.get(id);
-  if (hit && Date.now() - hit.at < TTL) return hit.value as Promise<T>;
+  if (hit && Date.now() - hit.at < hit.ttl) return hit.value as Promise<T>;
   const value = load();
-  const entry: Entry = { at: Date.now(), value };
+  const entry: Entry = { at: Date.now(), ttl, value };
   memo.set(id, entry);
   value.then(
     (v) => void (entry.settled = { value: v }),
@@ -163,7 +174,7 @@ const pageId = (path: string) => `page|${path}`;
 /** The answer to a shared first page if it is already here, else undefined. */
 export function peekPage<T>(path: string, city: string = currentCity()): T | undefined {
   const e = memo.get(`${city}|${pageId(path)}`);
-  return e?.settled && Date.now() - e.at < TTL ? (e.settled.value as T) : undefined;
+  return e?.settled && Date.now() - e.at < e.ttl ? (e.settled.value as T) : undefined;
 }
 
 /** Drops a shared first page, so the next ask for it goes to the API (a retry). */
@@ -189,7 +200,7 @@ export const api = {
     const path = ledgerPath(f, limit, offset);
     if (!share) return get<LedgerResponse>(path, signal, city);
     const c = city ?? currentCity();
-    return until(cached(pageId(path), () => get<LedgerResponse>(path, undefined, c), c), signal);
+    return until(cached(pageId(path), () => get<LedgerResponse>(path, undefined, c), c, PAGE_TTL), signal);
   },
   /** Restaurants ranked by the rating. The window only sets the counts beside each row. */
   boards: (
@@ -199,7 +210,7 @@ export const api = {
     const path = boardsPath(board, window, cuisine, borough, limit, offset);
     if (!share) return calmly(get<BoardResponse>(path, signal, city));
     const c = city ?? currentCity();
-    return until(cached(pageId(path), () => calmly(get<BoardResponse>(path, undefined, c)), c), signal);
+    return until(cached(pageId(path), () => calmly(get<BoardResponse>(path, undefined, c)), c, PAGE_TTL), signal);
   },
   /** A city's best-liked few, for the card beside its name on the landing
    *  page. Rated places only: the card prints a percentage for each, and the
