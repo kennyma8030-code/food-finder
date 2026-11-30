@@ -20,7 +20,7 @@ from apptest import NOW, AppCase
 
 import refresh
 import subreddits
-from app import queries
+from app import geo, queries
 from app.models import (CATEGORY_VOICE_FILTERS, OVERALL_BOARDS, RATING_CATEGORIES,
                         RatingBoard, VoiceFilter)
 from app.routers.ledger import build_rating, rating_only
@@ -235,6 +235,25 @@ class Rating(AppCase):
         self.assertEqual(self.client.get("/api/boards?board=gems").json()["items"], [])
         taste = self.client.get("/api/boards?board=taste").json()
         self.assertEqual([i["entity_key"] for i in taste["items"]], ["alpha"])
+
+    def test_a_board_kept_to_the_maps_area(self):
+        # beta is pinned outside the box, alpha inside; ?bbox= keeps alpha
+        # alone and counts it alone, and a box around both keeps the board's
+        # own order. Its rating is the one the whole board gives it.
+        pins = {subreddits.HOME: {"alpha": [[40.7, -74.0, "", ""]], "beta": [[41.5, -73.0, "", ""]]}}
+        whole = self.client.get("/api/boards?board=top").json()
+        with mock.patch.object(geo, "_LOCATIONS", pins):
+            area = self.client.get("/api/boards?board=top&bbox=-74.1,40.6,-73.9,40.8").json()
+            both = self.client.get("/api/boards?board=top&bbox=-75,40,-72,42").json()
+            past = self.client.get("/api/boards?board=top&bbox=-75,40,-72,42&offset=2").json()
+            empty = self.client.get("/api/boards?board=top&bbox=-1,-1,1,1").json()
+        self.assertEqual(([i["entity_key"] for i in area["items"]], area["total"]), (["alpha"], 1))
+        self.assertEqual(area["bbox"], [-74.1, 40.6, -73.9, 40.8])
+        self.assertEqual(area["items"][0]["rating"],
+                         next(i for i in whole["items"] if i["entity_key"] == "alpha")["rating"])
+        self.assertEqual(([i["entity_key"] for i in both["items"]], both["total"]), (["beta", "alpha"], 2))
+        self.assertEqual((past["items"], past["total"]), ([], 2))
+        self.assertEqual((empty["items"], empty["total"]), ([], 0))
 
     def test_every_count_clicks_through(self):
         def total(qs):

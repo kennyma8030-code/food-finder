@@ -58,6 +58,51 @@ class Locations(unittest.TestCase):
                          [{"lat": 40.7, "lng": -73.9, "address": None, "borough": None}])
 
 
+class Boxes(unittest.TestCase):
+    """The map's visible area as the city view sends it (?bbox=), and which
+    places it holds."""
+
+    def test_a_box_is_four_numbers_west_south_east_north(self):
+        self.assertEqual(geo.parse_box("-74.02,40.70,-73.95,40.76"), (-74.02, 40.70, -73.95, 40.76))
+        self.assertEqual(geo.parse_box(" -74 , 40 , -73 , 41 "), (-74.0, 40.0, -73.0, 41.0))
+
+    def test_anything_else_is_refused_with_a_reason(self):
+        for text in ("", "1,2,3", "1,2,3,4,5", "a,40,-73,41", "-74,40,,41",
+                     "nan,40,-73,41", "-74,40,inf,41", "-74,-inf,-73,41",
+                     "-181,40,-73,41", "-74,40,181,41", "-74,-91,-73,41", "-74,40,-73,91",
+                     "-74,41,-73,40", "-74,40,-73,40", "-73,40,-74,41", "-74,40,-74,41",
+                     "170,40,-170,41"):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                geo.parse_box(text)
+
+    def test_the_whole_world_is_a_box(self):
+        self.assertEqual(geo.parse_box("-180,-90,180,90"), (-180.0, -90.0, 180.0, 90.0))
+
+    def test_only_the_pin_decides_and_the_edges_are_inside(self):
+        with mock.patch.object(geo, "_LOCATIONS", PLACES):
+            # Joe's pins at Carmine Street; its Bedford Avenue branch is not
+            # enough to put it in a box around Williamsburg.
+            village = (-74.01, 40.72, -73.99, 40.74)
+            williamsburg = (-73.97, 40.71, -73.95, 40.72)
+            self.assertEqual(geo.inside(subreddits.HOME, village), {"joes pizza"})
+            self.assertEqual(geo.inside(subreddits.HOME, williamsburg), set())
+            edge = (-74.00213, 40.73058, -73.0, 41.0)
+            self.assertEqual(geo.inside(subreddits.HOME, edge), {"joes pizza"})
+            self.assertEqual(geo.inside(subreddits.HOME, (-74.1, 40.6, -73.8, 40.8)),
+                             {"joes pizza", "no address"})
+
+    def test_a_box_holds_only_its_own_citys_places(self):
+        with mock.patch.object(geo, "_LOCATIONS", PLACES):
+            loop = (-87.7, 41.8, -87.6, 41.9)
+            self.assertEqual(geo.inside("chicagofood", loop), {"joes pizza"})
+            self.assertEqual(geo.inside(subreddits.HOME, loop), set())
+            self.assertEqual(geo.inside("nowhere", (-180, -90, 180, 90)), set())
+
+    def test_a_place_with_no_rows_is_never_inside(self):
+        with mock.patch.object(geo, "_LOCATIONS", {subreddits.HOME: {"ghost": []}}):
+            self.assertEqual(geo.inside(subreddits.HOME, (-180, -90, 180, 90)), set())
+
+
 class Loading(unittest.TestCase):
     def test_a_missing_or_broken_file_is_an_empty_lookup(self):
         with tempfile.TemporaryDirectory() as d:

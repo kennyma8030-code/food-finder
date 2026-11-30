@@ -959,9 +959,19 @@ LEDGER_CACHE = RankCache(
 
 
 def ledger_page(conn, sub, category, window, cuisine, borough, needs, flaws, limit,
-                fetch_all, fetch_value, algo="v1", topic=None, offset=0):
+                fetch_all, fetch_value, algo="v1", topic=None, offset=0, within=None):
     """One ranked page for (category, window, filters) and the number of
     places the whole list holds.
+
+    `within` is a set of entity keys (geo.inside: the places pinned in the
+    map's visible area), or None for the whole city. It picks rows out of
+    the whole list's ranking rather than ranking those places on their own,
+    so a place keeps its order, counts and scores, and the gems median and
+    flaw cut-offs stay the city's, whatever area is shown. The coordinates
+    live in memory, not in the database, which is the other reason it is
+    applied here and not in SQL. A list read inside an area is always cut
+    from the cached ranking, so a reader panning the map costs one ranking
+    a minute rather than one per move.
 
     Most lists are only ever read to their first page, so a first page is
     answered by the ranking statement with a LIMIT, as it always was, and
@@ -980,10 +990,12 @@ def ledger_page(conn, sub, category, window, cuisine, borough, needs, flaws, lim
             algo, topic)
     key = (facets_version(conn, fetch_value),) + args
     ranked = LEDGER_CACHE.peek(key)
-    if ranked is None and offset == 0:
+    if ranked is None and offset == 0 and within is None:
         return ledger_first_page(conn, *args, fetch_all=fetch_all, limit=limit)
     if ranked is None:
         ranked = LEDGER_CACHE.get(key, lambda: ledger_ranking(conn, *args, fetch_all=fetch_all))
+    if within is not None:
+        ranked = tuple(r for r in ranked if r[0] in within)
     # A place in a cached ranking can have left the board since (a refresh
     # that only re-resolved names merged it away). The client takes a short
     # page for the end of the list, so a page is topped up from the places
@@ -1346,7 +1358,7 @@ assert set(RATING_BOARDS) == set(OVERALL_BOARDS), "RATING_BOARDS out of step wit
 
 
 def board_items(conn, sub, board, window, cuisine, borough, limit, offset, fetch_all, fetch_value,
-                rated=False):
+                rated=False, within=None):
     """One page of a rating board in the row shape ledger_page returns, and
     the number of places the board holds (right even for a page past the
     end). The rating itself is added per page by ratings_for, like any
@@ -1363,6 +1375,12 @@ def board_items(conn, sub, board, window, cuisine, borough, limit, offset, fetch
     thousand cached rows and one over the page's mentions. Raises one of
     RATING_MISSING when the rating views are missing or stale; the route
     turns that into a 503.
+
+    `within` is a set of entity keys (geo.inside), or None for the whole
+    city. As on the ledger (ledger_page), it picks places out of the whole
+    board's order instead of ranking them apart: the board's keys are read
+    in order, the ones outside are dropped, and the page's rows are then
+    read for the page's keys alone, so `total` counts what the area holds.
     """
     params = {"sub": sub, "window": window, "limit": limit, "offset": offset}
     if board in OVERALL_BOARDS:
@@ -1391,7 +1409,21 @@ def board_items(conn, sub, board, window, cuisine, borough, limit, offset, fetch
         params["borough"] = borough
     base = f"{source} where {' and '.join(filters)}"
 
-    total = fetch_value(conn, f"select count(*) {base}", params, default=0)
+    if within is None:
+        total = fetch_value(conn, f"select count(*) {base}", params, default=0)
+    else:
+        # The whole board's order, by key only: a few thousand short rows.
+        kept = [r["entity_key"] for r in fetch_all(
+                    conn, f"select l.entity_key {base} order by {order_sql}, l.entity_key", params)
+                if r["entity_key"] in within]
+        total = len(kept)
+        keys = kept[offset:offset + limit]
+        if not keys:
+            return [], total
+        # The same statement as any page, held to this page's keys: a subset
+        # of one ordering keeps that ordering, so the rows come back in it.
+        base += " and l.entity_key = any(%(keys)s)"
+        params.update(keys=keys, offset=0)
     rows = fetch_all(conn, f"""
         with page as (
           select l.entity_key, l.official_name, l.cuisine, l.boroughs,

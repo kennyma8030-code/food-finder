@@ -6,6 +6,7 @@ import { Map as MapLibre, Marker, NavigationControl, setWorkerUrl } from "maplib
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { Theme } from "../lib/theme";
+import { moveWatch, visibleRect, type Cover, type MapLook } from "../lib/zone";
 import { fontRequest, mapStyle } from "./style";
 import "./map.css";
 
@@ -50,6 +51,9 @@ export interface MapTarget {
   /** [[west, south], [east, north]] to fit instead of a centre. */
   bounds?: [[number, number], [number, number]];
   maxZoom?: number;
+  /** This is the city's default view: zooming in past it is what keeps the
+   *  list to the map's area (lib/zone.ts). */
+  base?: boolean;
 }
 
 export interface MapPadding {
@@ -76,6 +80,13 @@ interface Props {
   /** Night or day. The map reads its colours off the page (map/style.ts),
    *  so this only says when to read them again. */
   theme: Theme;
+  /** What the panels cover of the map, from each edge: left out of the
+   *  area a look reports, since nobody can see it. */
+  cover: Cover;
+  /** Called once a move the reader made has settled, with where the map is
+   *  (lib/zone.ts). Absent while the reader's moves should not narrow the
+   *  list: on the landing page, under a search, beside an open restaurant. */
+  onLook?: (look: MapLook) => void;
   onHot: (key: string | null) => void;
   onPick: (key: string) => void;
 }
@@ -126,7 +137,16 @@ function drawPin(m: MapLibre, markers: Map<string, Drawn>, handlers: Handlers, p
 const NEAR_MS = 1100;
 const FAR_MS = 2400;
 
-export default function MapView({ target, padding, pins, extra, dots, hot, selected, live, theme, onHot, onPick }: Props) {
+/** Whether the camera is already at `center` and `zoom`, so going there would
+ *  be an animation of nothing. A zone's camera is where the reader left the
+ *  map (App.tsx), and flying to it then would fight a gesture they had just
+ *  begun. */
+function already(m: MapLibre, center: [number, number], zoom: number): boolean {
+  const here = m.getCenter();
+  return Math.abs(here.lng - center[0]) < 1e-7 && Math.abs(here.lat - center[1]) < 1e-7 && Math.abs(m.getZoom() - zoom) < 1e-4;
+}
+
+export default function MapView({ target, padding, pins, extra, dots, hot, selected, live, theme, cover, onLook, onHot, onPick }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibre | null>(null);
   const drawn = useRef(new Map<string, Drawn>());
@@ -141,6 +161,12 @@ export default function MapView({ target, padding, pins, extra, dots, hot, selec
   handlers.current = { onHot, onPick };
   const first = useRef({ target, padding });
   const styled = useRef(theme);
+  // The zoom of the last default view the app moved to, which a reader's
+  // zoom is measured against; and the latest cover and onLook, read when a
+  // move settles rather than when the listeners were added.
+  const base = useRef<number | null>(null);
+  const looking = useRef({ cover, onLook });
+  looking.current = { cover, onLook };
 
   useEffect(() => {
     if (!box.current) return;
@@ -165,8 +191,42 @@ export default function MapView({ target, padding, pins, extra, dots, hot, selec
     m.keyboard.disableRotation();
     m.addControl(new NavigationControl({ showCompass: false }), "bottom-right");
     map.current = m;
+
+    // Where the map is once a reader's move has settled. Only the area no
+    // panel covers is reported: north stays up, so its top left and bottom
+    // right corners are the box.
+    const watch = moveWatch(() => {
+      const { cover, onLook } = looking.current;
+      if (!onLook) return;
+      const el = m.getContainer();
+      const r = visibleRect(el.clientWidth, el.clientHeight, cover);
+      const nw = r && m.unproject([r.x0, r.y0]);
+      const se = r && m.unproject([r.x1, r.y1]);
+      const c = m.getCenter();
+      onLook({
+        zoom: m.getZoom(), base: base.current, center: [c.lng, c.lat],
+        box: nw && se ? { west: nw.lng, south: se.lat, east: se.lng, north: nw.lat } : null,
+      });
+    });
+    const person = (e: { originalEvent?: unknown }) => e.originalEvent != null;
+    m.on("movestart", (e) => watch.start(person(e)));
+    m.on("move", (e) => watch.move(person(e)));
+    m.on("moveend", (e) => watch.end(person(e)));
+    // The reader's hand on the map itself, for the moves MapLibre does not
+    // credit to them (lib/zone.ts moveWatch). A press on a pin is left out:
+    // it opens a restaurant, and the flight there is the app's. The wheel
+    // over a pin still zooms the map, so it counts wherever it is.
+    const surface = m.getCanvasContainer();
+    const touch = (e: Event) => {
+      if (e.type === "wheel" || !(e.target instanceof Element && e.target.closest(".pin"))) watch.input();
+    };
+    const kinds = ["wheel", "pointerdown", "touchstart"] as const;
+    kinds.forEach((k) => surface.addEventListener(k, touch, { passive: true, capture: true }));
+
     const markers = drawn.current;
     return () => {
+      kinds.forEach((k) => surface.removeEventListener(k, touch, { capture: true }));
+      watch.stop();
       m.remove();
       map.current = null;
       markers.clear();
@@ -205,6 +265,7 @@ export default function MapView({ target, padding, pins, extra, dots, hot, selec
       const cam = m.cameraForBounds(target.bounds, { padding, maxZoom: target.maxZoom ?? 14 });
       m.setPadding(was);
       if (cam?.zoom != null) {
+        if (target.base) base.current = cam.zoom;
         const [[w, s], [e, n]] = target.bounds;
         const to = { center: [(w + e) / 2, (s + n) / 2] as [number, number], zoom: cam.zoom, padding };
         if (start) m.jumpTo(to);
@@ -220,6 +281,9 @@ export default function MapView({ target, padding, pins, extra, dots, hot, selec
     const here = m.getCenter();
     const far = Math.abs(here.lng - target.center[0]) + Math.abs(here.lat - target.center[1]) > 1.5;
     const to = { center: target.center, zoom: target.zoom ?? m.getZoom(), padding };
+    if (target.base) base.current = to.zoom;
+    // Not even a jump: any camera call ends a gesture under way.
+    if (!start && already(m, to.center, to.zoom)) return;
     if (start) m.jumpTo(to);
     else m.flyTo({ ...to, duration: far ? FAR_MS : NEAR_MS, curve: far ? 1.3 : 1.1 });
   }, [target, padding]);

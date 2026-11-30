@@ -10,8 +10,14 @@ interface Ranked {
   items: LedgerItem[];
   total: number;
   lines: RatingLines | null;
+  /** The rows were kept to an area of the map (the answer's own bbox), so
+   *  they are part of the city's list, not all of it. */
+  zoned: boolean;
 }
 
+/** `zoned` describes the rows on screen, which while a new list loads are
+ *  still the previous one's: true there means the rows were kept to an area,
+ *  whatever has been asked for since. */
 export interface Ranking extends Ranked {
   /** The period the counts cover: the route's, or the sort's own. */
   window: WindowDays;
@@ -32,7 +38,7 @@ export interface Ranking extends Ranked {
   loadMore: () => void;
 }
 
-const NONE: Ranked = { items: [], total: 0, lines: null };
+const NONE: Ranked = { items: [], total: 0, lines: null, zoned: false };
 
 // The rows after the first page, for the query named by `key`.
 interface More {
@@ -58,34 +64,35 @@ const isDefault = (r: Route) =>
 const shapes = new WeakMap<object, Ranked>();
 function shaped(d: BoardResponse | LedgerResponse): Ranked {
   let r = shapes.get(d);
-  if (!r) shapes.set(d, (r = { items: d.items, total: d.total, lines: "lines" in d ? d.lines : null }));
+  if (!r) shapes.set(d, (r = { items: d.items, total: d.total, lines: "lines" in d ? d.lines : null, zoned: d.bbox != null }));
   return r;
 }
 
 /** Where `route`'s ranking is asked for: the path, which is also what the shared first page is kept under. */
-function pathOf(route: Route, offset: number): string {
+function pathOf(route: Route, offset: number, bbox = ""): string {
   const sort = sortOf(route.sort);
   const window = route.window ?? sort.window;
   return sort.board
-    ? boardsPath(sort.board, window, route.cuisine, route.borough, RANKING_PAGE, offset)
-    : ledgerPath(ledgerFilters(route, window), RANKING_PAGE, offset);
+    ? boardsPath(sort.board, window, route.cuisine, route.borough, RANKING_PAGE, offset, bbox)
+    : ledgerPath(ledgerFilters(route, window), RANKING_PAGE, offset, bbox);
 }
 
-/** One page of `route`'s ranking. The first page of a freshly opened city is
- *  shared with whoever else asks for it (api/client.ts). */
-export async function readRanking(route: Route, offset: number, signal?: AbortSignal): Promise<Ranked> {
+/** One page of `route`'s ranking, kept to the map area `bbox` if one is
+ *  given. The first page of a freshly opened city, with no area, is shared
+ *  with whoever else asks for it (api/client.ts). */
+export async function readRanking(route: Route, offset: number, signal?: AbortSignal, bbox = ""): Promise<Ranked> {
   const sort = sortOf(route.sort);
   const window = route.window ?? sort.window;
-  const share = offset === 0 && isDefault(route);
+  const share = offset === 0 && !bbox && isDefault(route);
   if (sort.board) {
-    return shaped(await api.boards(sort.board, window, route.cuisine, route.borough, signal, RANKING_PAGE, route.city, offset, share));
+    return shaped(await api.boards(sort.board, window, route.cuisine, route.borough, signal, RANKING_PAGE, route.city, offset, share, bbox));
   }
-  return shaped(await api.ledger(ledgerFilters(route, window), signal, RANKING_PAGE, route.city, offset, share));
+  return shaped(await api.ledger(ledgerFilters(route, window), signal, RANKING_PAGE, route.city, offset, share, bbox));
 }
 
 /** The first page, if the landing page has already read it. */
-function readyRanking(route: Route): Ranked | undefined {
-  if (!isDefault(route)) return undefined;
+function readyRanking(route: Route, bbox: string): Ranked | undefined {
+  if (bbox || !isDefault(route)) return undefined;
   const d = peekPage<BoardResponse | LedgerResponse>(pathOf(route, 0), route.city);
   return d && shaped(d);
 }
@@ -94,9 +101,12 @@ function readyRanking(route: Route): Ranked | undefined {
  * The one ranked list the city view shows, for whichever sort is chosen,
  * read a page at a time down to its last place. The list and the map's pins
  * are both drawn from this, so they cannot disagree. `enabled` is false on
- * the landing page, which has no list.
+ * the landing page, which has no list. `bbox` (lib/zone.ts boxParam) keeps it
+ * to the area of the map the reader has zoomed in on; empty, the whole city.
+ * The area is applied by the API to the whole list, not to the rows already
+ * here: only the API has read past them.
  */
-export function useRanking(route: Route, enabled: boolean): Ranking {
+export function useRanking(route: Route, enabled: boolean, bbox = ""): Ranking {
   const sort = sortOf(route.sort);
   const window = route.window ?? sort.window;
   const [attempt, setAttempt] = useState(0);
@@ -106,13 +116,13 @@ export function useRanking(route: Route, enabled: boolean): Ranking {
   const query = sort.board
     ? `${sort.board}|${window}|${route.cuisine}|${route.borough}`
     : ledgerParams(filters);
-  const key = enabled ? `${route.city}|${query}|${attempt}` : null;
+  const key = enabled ? `${route.city}|${query}|${bbox}|${attempt}` : null;
 
-  const page = (offset: number, signal: AbortSignal) => readRanking(route, offset, signal);
+  const page = (offset: number, signal: AbortSignal) => readRanking(route, offset, signal, bbox);
   const pageRef = useRef(page);
   pageRef.current = page;
 
-  const state = useFetch<Ranked>(key, (signal) => page(0, signal), () => readyRanking(route));
+  const state = useFetch<Ranked>(key, (signal) => page(0, signal), () => readyRanking(route, bbox));
 
   // ---- The pages after the first. They belong to one key: a new sort or
   // filter drops them, and an answer for the old one is thrown away, because
@@ -159,7 +169,7 @@ export function useRanking(route: Route, enabled: boolean): Ranking {
   }, []);
 
   return {
-    items, total: tail.total ?? shown.total, lines: shown.lines, lead: shown.items,
+    items, total: tail.total ?? shown.total, lines: shown.lines, lead: shown.items, zoned: shown.zoned,
     window, current: state.current, loading: state.loading, error: state.error, retry,
     hasMore: further, loadingMore, moreError: more.key === key ? more.error : null, loadMore,
   };

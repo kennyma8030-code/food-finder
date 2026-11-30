@@ -71,6 +71,25 @@ def display_name(official, entity_key):
 # an offset nobody could have scrolled to.
 MAX_OFFSET = 100_000
 
+# The map's visible area, for the city view's list once the reader has
+# zoomed in on part of the city. One parameter in the usual bbox order.
+BBOX_DOC = ("west,south,east,north in degrees: keep only places pinned inside "
+            "this box. They keep the order and numbers they have in the whole "
+            "city's list; places with no coordinates are left out. `total` "
+            "then counts the box alone")
+
+
+def checked_box(sub, bbox):
+    """The keys pinned inside `bbox` (geo.inside) and the box as floats, or
+    (None, None) for no box; a 422 for a box geo.parse_box refuses."""
+    if bbox is None:
+        return None, None
+    try:
+        box = geo.parse_box(bbox)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from None
+    return geo.inside(sub, box), list(box)
+
 
 @router.get("/api/ledger", response_model=Ledger, summary="Ranked over a window")
 def ledger(
@@ -91,6 +110,7 @@ def ledger(
         "v1: scoring.sql. v2: scoring_v2.sql -- top ranks by people x sentiment, "
         "negatives count double, flagged places rank at half, gems excludes "
         "flagged places"))] = "v1",
+    bbox: Annotated[Optional[str], Query(max_length=120, description=BBOX_DOC)] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0, le=MAX_OFFSET)] = 0,
     conn=Depends(get_conn),
@@ -116,14 +136,15 @@ def ledger(
         raise HTTPException(status_code=422,
                             detail="an aspect cannot be both a need and a flaw")
 
+    within, box = checked_box(sub, bbox)
     topic = (topic or "").strip() or None
     # A list read past its first page is ranked once and cached for a minute
     # (queries.LEDGER_CACHE), so the pages after it cost only their own rows.
     rows, total = queries.ledger_page(conn, sub, category, window, cuisine, borough,
                                       needs, flaws, limit, fetch_all, fetch_value,
-                                      algo=algo, topic=topic, offset=offset)
+                                      algo=algo, topic=topic, offset=offset, within=within)
     return Ledger(category=category, window_days=window, bucket_days=bucket, algo=algo, topic=topic,
-                  cuisine=cuisine, borough=borough, needs=needs, flaws=flaws,
+                  cuisine=cuisine, borough=borough, needs=needs, flaws=flaws, bbox=box,
                   total=total, limit=limit, offset=offset,
                   items=_build_items(conn, sub, rows, window, bucket, topic))
 
@@ -207,6 +228,7 @@ def boards(
     rated: Annotated[bool, Query(description=(
         "Only places with enough opinions to show a percentage (rating.rankable). "
         "`total` then counts those alone"))] = False,
+    bbox: Annotated[Optional[str], Query(max_length=120, description=BBOX_DOC)] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0, le=MAX_OFFSET)] = 0,
     conn=Depends(get_conn),
@@ -223,18 +245,20 @@ def boards(
     the rating.
     """
     bucket = checked_bucket(window)
+    within, box = checked_box(sub, bbox)
 
     def run():
         # Every rating read inside the guard, the page's ratings included, so
         # a view that vanishes mid-request is a 503, never a board of nulls.
         rows, total = queries.board_items(conn, sub, board, window, cuisine, borough,
-                                          limit, offset, fetch_all, fetch_value, rated=rated)
+                                          limit, offset, fetch_all, fetch_value, rated=rated,
+                                          within=within)
         ratings = queries.ratings_for(conn, sub, [r["entity_key"] for r in rows],
                                       fetch_all, fetch_value, strict=True)
         return rows, total, queries.rating_lines(conn, sub, fetch_one), ratings
     rows, total, lines, ratings = rating_only(conn, run)
     return Board(board=board, window_days=window, bucket_days=bucket,
-                 cuisine=cuisine, borough=borough, lines=RatingLines(**lines),
+                 cuisine=cuisine, borough=borough, bbox=box, lines=RatingLines(**lines),
                  total=total, limit=limit, offset=offset,
                  items=_build_items(conn, sub, rows, window, bucket, ratings=ratings))
 

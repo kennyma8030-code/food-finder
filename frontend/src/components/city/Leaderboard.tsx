@@ -20,6 +20,11 @@ interface Props {
   scope: Scope;
   facets: Facets | null;
   ranking: Ranking;
+  /** The list is kept to the part of the map the reader has zoomed in on
+   *  (lib/zone.ts), not the whole city. */
+  zoned: boolean;
+  /** Gives the whole city back, and the map its view of it. */
+  onWholeCity: () => void;
   hot: string | null;
   onHot: (key: string | null) => void;
   onOpen: (key: string) => void;
@@ -42,7 +47,7 @@ const daysPhrase = (days: number) => (days === 365 ? "12 months" : days % 30 ===
  * rows. The rows are the map's pins: both are drawn from the same rows, in
  * the same order. Beside an open restaurant only the names are left.
  */
-export function Leaderboard({ route, go, scope, facets, ranking, hot, onHot, onOpen, selected, hover, theme, onTheme }: Props) {
+export function Leaderboard({ route, go, scope, facets, ranking, zoned, onWholeCity, hot, onHot, onOpen, selected, hover, theme, onTheme }: Props) {
   const compact = selected !== null;
   const [menu, setMenu] = useState<MenuId | null>(null);
   const filters = useRef<HTMLDivElement>(null);
@@ -76,6 +81,9 @@ export function Leaderboard({ route, go, scope, facets, ranking, hot, onHot, onO
   // What the foot of the list has to say. With nothing to say there is no
   // foot: a short list ends at its last row, not at an empty padded line.
   const ended = !hasMore && !moreError && items.length > RANKING_PAGE;
+  // Inside a map area the filters' counts, which are the whole city's, would
+  // describe places the list is not showing, so they are left off.
+  const counted = !zoned;
   const pinNote = items.length > PIN_LIMIT ? ` The map shows the first ${PIN_LIMIT.toLocaleString()}.` : "";
   const foot = current && items.length > 0 && !compact && (moreError !== null || hasMore || ended || pinNote !== "");
 
@@ -154,7 +162,7 @@ export function Leaderboard({ route, go, scope, facets, ranking, hot, onHot, onO
               <Menu inline label="Cuisine">
                 <Choice on={!route.cuisine} onClick={() => { go({ cuisine: "" }); setMenu(null); }}>Any cuisine</Choice>
                 {(facets?.cuisines ?? []).map((c) => (
-                  <Choice key={c.name} on={route.cuisine === c.name} count={c.n} onClick={() => { go({ cuisine: c.name }); setMenu(null); }}>
+                  <Choice key={c.name} on={route.cuisine === c.name} count={counted ? c.n : undefined} onClick={() => { go({ cuisine: c.name }); setMenu(null); }}>
                     {c.name}
                   </Choice>
                 ))}
@@ -166,7 +174,7 @@ export function Leaderboard({ route, go, scope, facets, ranking, hot, onHot, onO
               <Menu inline label={area.one}>
                 <Choice on={!route.borough} onClick={() => { go({ borough: "" }); setMenu(null); }}>{area.all}</Choice>
                 {(facets?.boroughs ?? []).map((b) => (
-                  <Choice key={b.name} on={route.borough === b.name} count={b.n} onClick={() => { go({ borough: b.name }); setMenu(null); }}>
+                  <Choice key={b.name} on={route.borough === b.name} count={counted ? b.n : undefined} onClick={() => { go({ borough: b.name }); setMenu(null); }}>
                     {b.name}
                   </Choice>
                 ))}
@@ -227,6 +235,21 @@ export function Leaderboard({ route, go, scope, facets, ranking, hot, onHot, onO
         </div>
       )}
 
+      {zoned && !route.q && !compact && (
+        // Says the list is part of the city, how much of it, and gives the
+        // rest back. The count waits for the area's own answer: until then
+        // the rows under it are the last list's, dimmed.
+        <div className="zone-note">
+          <span className="zone-note-text" role="status">
+            {current && !loading && !error ? `${total.toLocaleString()} ${total === 1 ? "place" : "places"} in this map area` : "In this map area"}
+          </span>
+          <button type="button" className="zone-clear" onClick={onWholeCity}>
+            <Icon name="close" size={12} stroke={2.6} />
+            All of {scope.short}
+          </button>
+        </div>
+      )}
+
       {route.q ? (
         // Beside an open restaurant too: the ranking is not loaded under a
         // search (App.tsx), so the strip of names is the search's own answer,
@@ -243,7 +266,17 @@ export function Leaderboard({ route, go, scope, facets, ranking, hot, onHot, onO
         </div>
       ) : current && !loading && items.length === 0 ? (
         <div className="board-msg">
-          <p>{active ? "Nothing matches these filters." : "Nothing to rank here yet."}</p>
+          <p>
+            {zoned
+              ? active ? "Nothing in this part of the map matches these filters." : "Nothing in this part of the map."
+              : active ? "Nothing matches these filters." : "Nothing to rank here yet."}
+          </p>
+          {zoned && (
+            <>
+              <p className="board-msg-sub">Move the map, or zoom out to see the whole city.</p>
+              <button type="button" className="pill" onClick={onWholeCity}>Show all of {scope.short}</button>
+            </>
+          )}
           {active > 0 && (
             <button type="button" className="pill" onClick={() => go({ topic: "", cuisine: "", borough: "", needs: [], flaws: [] })}>
               Clear filters
@@ -276,7 +309,7 @@ export function Leaderboard({ route, go, scope, facets, ranking, hot, onHot, onO
                 <button type="button" className="textlink" onClick={loadMore}>Show more</button>
               )}
               {/* Only the end is announced: a reader of the screen is not told of every page. */}
-              <span aria-live="polite">{ended && `All ${items.length.toLocaleString()} places.`}</span>
+              <span aria-live="polite">{ended && `All ${items.length.toLocaleString()} places${zoned ? " in this map area" : ""}.`}</span>
               {pinNote}
             </li>
           )}

@@ -20,10 +20,11 @@ import { useTheme } from "./hooks/useTheme";
 import { useViewport } from "./hooks/useViewport";
 import { useWall } from "./hooks/useWall";
 import { cityView, pinBounds } from "./lib/cities";
-import { BOARD, cityLayout, mapSides } from "./lib/layout";
+import { BOARD, SHEET, SHEET_PEEK, cityLayout, mapCover, mapSides } from "./lib/layout";
 import { PIN_LIMIT } from "./lib/paging";
 import { isRankable } from "./lib/rating";
 import { rowMetric } from "./lib/sorts";
+import { boxParam, zoneFor, zoneTarget, type MapLook, type Zone } from "./lib/zone";
 import type { MapPadding, MapPin, MapTarget } from "./map/MapView";
 import { HOME, setCurrentCity } from "./state/city";
 import "./components/city/City.css";
@@ -32,9 +33,14 @@ import "./components/city/City.css";
 // so it arrives after the title and search have been drawn.
 const MapView = lazy(() => import("./map/MapView"));
 
-const SHEET = 0.62;       // of the height, on a phone
-const SHEET_PEEK = 132;   // px, when the sheet is folded down to see the map
 const PLACE_ZOOM = 15.2;
+
+/** Where the reader left the camera on zooming back out of an area. */
+interface Left {
+  city: string;
+  center: [number, number];
+  zoom: number;
+}
 
 const NO_PINS: MapPin[] = [];
 const NO_DOTS: { lat: number; lng: number }[] = [];
@@ -81,10 +87,31 @@ export default function App() {
   usePrefetch(boards, preview, lifted && !inCity);
 
   const facets = useFacets(inCity ? route.city : null);
+  // ---- The area of the map the list is kept to, once the reader has zoomed
+  // in past the city's default view (lib/zone.ts). It belongs to one visit
+  // of one city's list: leaving the city, or searching, which lists its own
+  // answer and moves the map to the city, gives the whole city back. A
+  // restaurant opened from inside it keeps it, so closing the restaurant
+  // goes back to the same rows and the same part of the map. ----
+  const listing = inCity && !route.q;
+  const [zoneState, setZone] = useState<Zone | null>(null);
+  const zone = listing && zoneState?.city === route.city ? zoneState : null;
+  useEffect(() => setZone(null), [listing, route.city]);
+  // On zooming back out by hand the camera stays where the reader put it,
+  // rather than being pulled back to frame the whole city: `leaving` holds
+  // that camera until the city's rows arrive, and `held` then names it after
+  // them, so the map treats it as that list's view (the target below).
+  const leaving = useRef<Left | null>(null);
+  const held = useRef<(Left & { id: string }) | null>(null);
+  useEffect(() => {
+    leaving.current = null;
+    held.current = null;
+  }, [listing, route.city]);
+
   // A search lists its own answer in the panel (SearchResults), so the
   // ranking is not asked for under it and the map carries no pins of a list
   // that is not on screen.
-  const ranking = useRanking(route, inCity && !route.q);
+  const ranking = useRanking(route, listing, zone ? boxParam(zone.box) : "");
   const [hot, setHot] = useState<string | null>(null);
   const [peek, setPeek] = useState(false);
 
@@ -176,6 +203,22 @@ export default function App() {
     [key, detail.data],
   );
 
+  // How the list frames the map: the first page only, so pages added by
+  // scrolling put more pins on the map but do not move it from where the
+  // reader has it. Named by the rows it frames, so the map refits when the
+  // list changes and not before.
+  const frame = useMemo(() => {
+    const bounds = pinBounds(ranking.lead.flatMap((i) => (i.location ? [i.location] : [])));
+    return { bounds, id: bounds ? `list|${route.city}|${ranking.lead.map((i) => i.entity_key).join("\n")}` : `city|${route.city}` };
+  }, [ranking.lead, route.city]);
+  // Out of an area by hand: once the whole city's rows are here, the camera
+  // the reader left becomes their view (see `leaving`).
+  if (leaving.current?.city === route.city && !zone && !ranking.zoned && ranking.current) {
+    held.current = { ...leaving.current, id: frame.id };
+    leaving.current = null;
+  }
+  const keptView = held.current?.id === frame.id ? held.current : null;
+
   const target: MapTarget = useMemo(() => {
     if (!inCity) {
       const v = cityView(preview);
@@ -186,14 +229,15 @@ export default function App() {
       // No coordinates (or not known yet): hold the map where it is.
       return at ? { id: `place|${route.city}|${key}`, center: [at.lng, at.lat], zoom: PLACE_ZOOM } : { id: `place|${route.city}|${key}|` };
     }
-    // The first page only: pages added by scrolling put more pins on the
-    // map but do not move it from where the reader has it.
-    const placed = ranking.lead.flatMap((i) => (i.location ? [i.location] : []));
-    const bounds = pinBounds(placed);
-    // Named by the rows it frames, so the map refits when the list changes and not before.
-    if (bounds) return { id: `list|${route.city}|${ranking.lead.map((i) => i.entity_key).join("\n")}`, bounds, maxZoom: 13.5 };
-    return { id: `city|${route.city}`, ...cityView(route.city) };
-  }, [inCity, preview, view.phone, key, item, route.city, ranking.lead]);
+    // Inside an area the camera is the reader's: never refit to rows that
+    // are only part of the list.
+    const area = zoneTarget(route.city, zone, ranking.zoned);
+    if (area) return area;
+    if (keptView) return { id: frame.id, center: keptView.center, zoom: keptView.zoom };
+    // The city's default view, which zooming in past narrows the list.
+    if (frame.bounds) return { id: frame.id, bounds: frame.bounds, maxZoom: 13.5, base: true };
+    return { id: frame.id, ...cityView(route.city), base: true };
+  }, [inCity, preview, view.phone, key, item, route.city, zone, ranking.zoned, frame, keptView]);
 
   const padding: MapPadding = useMemo(() => {
     if (!inCity) {
@@ -205,6 +249,35 @@ export default function App() {
       ? { top: 56, right: 28, bottom: (peek ? SHEET_PEEK : Math.round(view.height * SHEET)) + 16, left: 28 }
       : { top: 48, right: sides.right, bottom: 48, left: sides.left };
   }, [inCity, view.phone, view.width, view.height, peek, sides]);
+  // What the list covers of the map: the area a reader zooms in on is only
+  // the part they can see past it.
+  const cover = useMemo(() => mapCover(view.width, view.height, peek), [view.width, view.height, peek]);
+
+  // A reader's move has settled (map/MapView.tsx): zoomed in past the city's
+  // default view, the list follows what they can see; back out at it, the
+  // whole city again, with the camera left where they put it.
+  const zoneNow = useRef(zone);
+  zoneNow.current = zone;
+  const onLook = useCallback((look: MapLook) => {
+    const next = zoneFor(route.city, look);
+    const here = { city: route.city, center: look.center, zoom: look.zoom };
+    if (next) {
+      leaving.current = null;
+      held.current = null;
+    } else if (zoneNow.current || leaving.current) {
+      leaving.current = here;
+    } else if (held.current) {
+      // Still the reader's camera, moved again.
+      held.current = { ...held.current, ...here };
+    }
+    setZone(next);
+  }, [route.city]);
+  // The note's way out: the whole city, framed as it opened.
+  const wholeCity = useCallback(() => {
+    leaving.current = null;
+    held.current = null;
+    setZone(null);
+  }, []);
 
   // ---- Moving about ----
   const openPlace = useCallback((place: string) => {
@@ -252,7 +325,7 @@ export default function App() {
         <Suspense fallback={null}>
           <MapView
             target={target} padding={padding} pins={pins} extra={pointedPin} dots={dots} hot={lit} selected={key} live={inCity}
-            theme={theme}
+            theme={theme} cover={cover} onLook={listing && !key ? onLook : undefined}
             onHot={setHot} onPick={pickPin}
           />
         </Suspense>
@@ -272,6 +345,7 @@ export default function App() {
               {grab}
               <Leaderboard
                 route={route} go={go} scope={scope} facets={facets.current ? facets.data : null} ranking={ranking}
+                zoned={zone !== null} onWholeCity={wholeCity}
                 hot={lit} onHot={setHot} onOpen={openPlace} selected={null} hover={hover} theme={theme} onTheme={flipTheme}
               />
             </aside>

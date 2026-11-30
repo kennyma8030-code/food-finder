@@ -1,11 +1,13 @@
 """The ledger echoes every filter it ranked under, so the frontend can tell a
 stale list from a current one (frontend/src/lib/fresh.ts)."""
 
+import unittest
 from unittest import mock
 
 from apptest import AppCase
 
-from app import queries
+import subreddits
+from app import geo, queries
 
 
 class LedgerEcho(AppCase):
@@ -71,3 +73,138 @@ class LedgerEcho(AppCase):
         whole =self.client.get("/api/ledger?category=top&window=7").json()
         self.assertEqual(second["items"], whole["items"][1:2])
         self.assertEqual(second["total"], whole["total"])
+
+
+INSIDE = (-74.1, 40.6, -73.9, 40.8)
+BBOX = "bbox=" + ",".join(map(str, INSIDE))
+
+
+def pinned(keys_in, keys_out):
+    """A coordinates lookup with keys_in pinned inside INSIDE and keys_out
+    pinned well outside it; anything else has no coordinates."""
+    return {subreddits.HOME: {**{k: [[40.7, -74.0, "", ""]] for k in keys_in},
+                              **{k: [[41.5, -73.0, "", ""]] for k in keys_out}}}
+
+
+class LedgerArea(AppCase):
+    """?bbox= keeps the places pinned in the map's visible area, picked out of
+    the whole city's ranking: same order, same numbers, total the area's."""
+
+    def whole(self, qs="category=top&window=7"):
+        return self.client.get(f"/api/ledger?{qs}").json()
+
+    def test_an_area_keeps_its_places_in_the_citys_order(self):
+        whole = self.whole()
+        keys = [i["entity_key"] for i in whole["items"]]
+        self.assertGreaterEqual(len(keys), 3)
+        inside, outside = keys[::2], keys[1:-1:2]   # the last odd one has no coordinates
+        with mock.patch.object(geo, "_LOCATIONS", pinned(inside, outside)):
+            area = self.client.get(f"/api/ledger?category=top&window=7&{BBOX}").json()
+        self.assertEqual([i["entity_key"] for i in area["items"]], inside)
+        self.assertEqual(area["total"], len(inside))
+        self.assertEqual(area["bbox"], list(INSIDE))
+        self.assertIsNone(whole["bbox"])
+        # The rows are the city list's rows, not a re-ranking of the area.
+        by_key = {i["entity_key"]: i for i in whole["items"]}
+        for item in area["items"]:
+            self.assertEqual({k: v for k, v in item.items() if k not in ("location", "location_count")},
+                             {k: v for k, v in by_key[item["entity_key"]].items()
+                              if k not in ("location", "location_count")})
+
+    def test_an_area_is_read_a_page_at_a_time_from_one_ranking(self):
+        keys = [i["entity_key"] for i in self.whole()["items"]]
+        inside = keys[::2]
+        queries.LEDGER_CACHE.clear()
+        with mock.patch.object(geo, "_LOCATIONS", pinned(inside, [])), \
+                mock.patch.object(queries, "ledger_ranking", wraps=queries.ledger_ranking) as rank:
+            paged = []
+            for offset in range(len(inside) + 1):
+                page = self.client.get(
+                    f"/api/ledger?category=top&window=7&limit=1&offset={offset}&{BBOX}").json()
+                self.assertEqual(page["total"], len(inside))
+                paged += [i["entity_key"] for i in page["items"]]
+            # Another area of the same list is cut from the same ranking.
+            self.client.get("/api/ledger?category=top&window=7&bbox=-80,30,-70,45")
+        self.assertEqual(paged, inside)
+        self.assertEqual(rank.call_count, 1)
+
+    def test_an_area_with_nothing_in_it_is_an_empty_list(self):
+        with mock.patch.object(geo, "_LOCATIONS", {}):
+            r = self.client.get(f"/api/ledger?category=top&window=7&{BBOX}").json()
+        self.assertEqual((r["items"], r["total"]), ([], 0))
+
+    def test_a_bad_box_is_refused(self):
+        for bbox in ("1,2,3", "nan,40,-73,41", "-74,41,-73,40", "170,40,-170,41", "x" * 121):
+            with self.subTest(bbox=bbox):
+                self.assertEqual(self.client.get(f"/api/ledger?bbox={bbox}").status_code, 422)
+                self.assertEqual(self.client.get(f"/api/boards?bbox={bbox}").status_code, 422)
+
+
+class LedgerAreaPaging(unittest.TestCase):
+    """ledger_page's area path without a database: the ranking and the rows
+    are stand-ins, so this runs where the database tests skip."""
+
+    RANKED = tuple((k, 10 - n, 0, None) for n, k in enumerate("abcdef"))
+
+    def page(self, within, limit=50, offset=0, gone=()):
+        queries.LEDGER_CACHE.clear()
+
+        def rows(conn, sub, chunk, algo, fetch_all):
+            return [{"entity_key": r[0]} for r in chunk if r[0] not in gone]
+        with mock.patch.object(queries, "facets_version", return_value=1), \
+                mock.patch.object(queries, "ledger_ranking", return_value=self.RANKED), \
+                mock.patch.object(queries, "ledger_first_page") as first, \
+                mock.patch.object(queries, "_ledger_rows", side_effect=rows):
+            out, total = queries.ledger_page(None, subreddits.HOME, "top", 7, None, None, [], [],
+                                             limit, None, None, offset=offset, within=within)
+        self.assertFalse(first.called, "an area's first page is cut from the ranking")
+        return [r["entity_key"] for r in out], total
+
+    def test_the_area_keeps_the_rankings_order(self):
+        self.assertEqual(self.page(frozenset("fbd")), (["b", "d", "f"], 3))
+
+    def test_pages_and_totals_are_the_areas(self):
+        self.assertEqual(self.page(frozenset("bdf"), limit=2), (["b", "d"], 3))
+        self.assertEqual(self.page(frozenset("bdf"), limit=2, offset=2), (["f"], 3))
+        self.assertEqual(self.page(frozenset("bdf"), limit=2, offset=3), ([], 3))
+
+    def test_a_place_gone_from_the_board_is_topped_up_from_the_area(self):
+        self.assertEqual(self.page(frozenset("bdf"), limit=2, gone={"d"}), (["b", "f"], 3))
+
+    def test_an_empty_area(self):
+        self.assertEqual(self.page(frozenset()), ([], 0))
+
+
+class BoardAreaStatement(unittest.TestCase):
+    """board_items' area path without a database: the board's order is read
+    by key, the area's keys kept, and the page asked for by its keys as a
+    bound parameter, never spliced into the SQL."""
+
+    ORDER = ["a", "b", "c", "d", "e"]
+
+    def run_board(self, within, limit=50, offset=0):
+        calls = []
+
+        def fetch_all(conn, sql, params):
+            calls.append((sql, dict(params)))
+            if "keys" not in params:
+                return [{"entity_key": k} for k in self.ORDER]
+            return [{"entity_key": k} for k in params["keys"]]
+        rows, total = queries.board_items(None, subreddits.HOME, "top", 30, None, None, limit, offset,
+                                          fetch_all, lambda *a, **k: self.fail("no count needed"),
+                                          within=within)
+        return [r["entity_key"] for r in rows], total, calls
+
+    def test_the_page_is_the_areas_slice_of_the_boards_order(self):
+        keys, total, calls = self.run_board(frozenset("eca"), limit=2)
+        self.assertEqual((keys, total), (["a", "c"], 3))
+        sql, params = calls[-1]
+        self.assertEqual((params["keys"], params["offset"]), (["a", "c"], 0))
+        self.assertIn("any(%(keys)s)", sql)
+        self.assertNotIn("'a'", sql)
+        keys, total, _ = self.run_board(frozenset("eca"), limit=2, offset=2)
+        self.assertEqual((keys, total), (["e"], 3))
+
+    def test_a_page_past_the_area_asks_for_no_rows(self):
+        keys, total, calls = self.run_board(frozenset("ab"), offset=5)
+        self.assertEqual((keys, total, len(calls)), ([], 2, 1))
