@@ -1,6 +1,7 @@
 """The ledger echoes every filter it ranked under, so the frontend can tell a
 stale list from a current one (frontend/src/lib/fresh.ts)."""
 
+import threading
 import unittest
 from unittest import mock
 
@@ -174,6 +175,40 @@ class LedgerAreaPaging(unittest.TestCase):
     def test_an_empty_area(self):
         self.assertEqual(self.page(frozenset()), ([], 0))
 
+    def test_an_area_ranks_the_list_itself_rather_than_fail_behind_a_slow_one(self):
+        """A plain first page never waits on the cache; an area's must cut
+        from a whole ranking, so one stuck behind another request's ranking
+        of the same list ranks it itself instead of answering 503. A deeper
+        page of the whole city still times out as it always has."""
+        cache = queries.RankCache(60, 4, 0.05, timeout_error=lambda: queries.QueryCanceled("busy"))
+        key = (1, subreddits.HOME, "top", 7, None, None, (), (), "v1", None)
+        started, release = threading.Event(), threading.Event()
+
+        def slow():
+            started.set()
+            release.wait(5)
+            return self.RANKED
+
+        def rows(conn, sub, chunk, algo, fetch_all):
+            return [{"entity_key": r[0]} for r in chunk]
+        with mock.patch.object(queries, "LEDGER_CACHE", cache), \
+                mock.patch.object(queries, "facets_version", return_value=1), \
+                mock.patch.object(queries, "ledger_ranking", return_value=self.RANKED), \
+                mock.patch.object(queries, "_ledger_rows", side_effect=rows):
+            leader = threading.Thread(target=lambda: cache.get(key, slow))
+            leader.start()
+            started.wait(5)
+            try:
+                out, total = queries.ledger_page(None, subreddits.HOME, "top", 7, None, None, [], [],
+                                                 50, None, None, within=frozenset("bd"))
+                self.assertEqual(([r["entity_key"] for r in out], total), (["b", "d"], 2))
+                with self.assertRaises(queries.QueryCanceled):
+                    queries.ledger_page(None, subreddits.HOME, "top", 7, None, None, [], [],
+                                        50, None, None, offset=50)
+            finally:
+                release.set()
+                leader.join(5)
+
 
 class BoardAreaStatement(unittest.TestCase):
     """board_items' area path without a database: the board's order is read
@@ -182,7 +217,11 @@ class BoardAreaStatement(unittest.TestCase):
 
     ORDER = ["a", "b", "c", "d", "e"]
 
-    def run_board(self, within, limit=50, offset=0):
+    def setUp(self):
+        queries.BOARD_ORDER.clear()
+        self.addCleanup(queries.BOARD_ORDER.clear)
+
+    def run_board(self, within, limit=50, offset=0, version=1, board="top", window=30, cuisine=None):
         calls = []
 
         def fetch_all(conn, sql, params):
@@ -190,10 +229,17 @@ class BoardAreaStatement(unittest.TestCase):
             if "keys" not in params:
                 return [{"entity_key": k} for k in self.ORDER]
             return [{"entity_key": k} for k in params["keys"]]
-        rows, total = queries.board_items(None, subreddits.HOME, "top", 30, None, None, limit, offset,
-                                          fetch_all, lambda *a, **k: self.fail("no count needed"),
-                                          within=within)
+
+        def fetch_value(conn, sql, params=(), default=None):
+            self.assertIn("mention_weights", sql, "only the version is read, never a count")
+            return version
+        rows, total = queries.board_items(None, subreddits.HOME, board, window, cuisine, None, limit, offset,
+                                          fetch_all, fetch_value, within=within)
         return [r["entity_key"] for r in rows], total, calls
+
+    @staticmethod
+    def order_reads(calls):
+        return sum("keys" not in params for _, params in calls)
 
     def test_the_page_is_the_areas_slice_of_the_boards_order(self):
         keys, total, calls = self.run_board(frozenset("eca"), limit=2)
@@ -208,3 +254,34 @@ class BoardAreaStatement(unittest.TestCase):
     def test_a_page_past_the_area_asks_for_no_rows(self):
         keys, total, calls = self.run_board(frozenset("ab"), offset=5)
         self.assertEqual((keys, total, len(calls)), ([], 2, 1))
+
+    def test_the_boards_order_is_read_once_for_every_pan_and_page(self):
+        _, _, first = self.run_board(frozenset("ab"))
+        _, _, panned = self.run_board(frozenset("cd"))
+        _, _, paged = self.run_board(frozenset("abcde"), limit=2, offset=2)
+        # The window only sets the counts beside each row, not the order.
+        _, _, other_window = self.run_board(frozenset("ab"), window=7)
+        self.assertEqual([self.order_reads(c) for c in (first, panned, paged, other_window)], [1, 0, 0, 0])
+
+    def test_what_changes_the_order_reads_it_afresh(self):
+        self.run_board(frozenset("ab"))
+        for change in ({"board": "gems"}, {"cuisine": "Pizza"}, {"version": 2}):
+            with self.subTest(**change):
+                _, _, calls = self.run_board(frozenset("ab"), **change)
+                self.assertEqual(self.order_reads(calls), 1)
+
+    def test_a_reader_who_waits_too_long_for_anothers_read_reads_it_too(self):
+        cache = queries.RankCache(60, 4, 0.05)
+        started, release = threading.Event(), threading.Event()
+
+        def slow():
+            started.set()
+            release.wait(5)
+            return ("a",)
+        leader = threading.Thread(target=lambda: cache.get("k", slow))
+        leader.start()
+        started.wait(5)
+        self.assertEqual(cache.get("k", slow, on_timeout=lambda: ("own",)), ("own",))
+        release.set()
+        leader.join(5)
+        self.assertEqual(cache.peek("k"), ("a",), "the fallback's answer is not cached")

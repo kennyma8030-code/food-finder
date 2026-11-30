@@ -8,6 +8,14 @@ export const RANKING_PAGE = 50;
  *  moves on every frame, and a list can run past ten thousand rows. */
 export const PIN_LIMIT = 500;
 
+/** Whether a page of a ranking is the one shared with the landing page's
+ *  read-ahead (api/client.ts): a freshly opened city's first page, nothing
+ *  narrowed, and no map area (`bbox`), so that a list kept to an area never
+ *  reads, keeps or forgets the whole city's. */
+export function sharesFirstPage(offset: number, bbox: string, unnarrowed: boolean): boolean {
+  return offset === 0 && !bbox && unnarrowed;
+}
+
 /** The rows after the first page, and how far the server has been read. */
 export interface Tail<T> {
   items: T[];

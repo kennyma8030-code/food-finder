@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, boardsPath, forgetPage, ledgerParams, ledgerPath, peekPage } from "../api/client";
 import type { BoardResponse, LedgerItem, LedgerResponse, RatingLines, WindowDays } from "../api/types";
-import { NO_TAIL, RANKING_PAGE, hasMore, withPage, type Tail } from "../lib/paging";
+import { NO_TAIL, RANKING_PAGE, hasMore, sharesFirstPage, withPage, type Tail } from "../lib/paging";
 import { sortOf } from "../lib/sorts";
 import { DEFAULT_SORT, ledgerFilters, type Route } from "../state/route";
 import { useFetch } from "./useFetch";
@@ -11,14 +11,17 @@ interface Ranked {
   total: number;
   lines: RatingLines | null;
   /** The rows were kept to an area of the map (the answer's own bbox), so
-   *  they are part of the city's list, not all of it. */
-  zoned: boolean;
+   *  they are part of the city's list, not all of it. This describes the
+   *  rows on screen, which while a new list loads are still the previous
+   *  one's, whatever has been asked for since: App.tsx's `zone` is what is
+   *  asked for. */
+  areaRows: boolean;
 }
 
-/** `zoned` describes the rows on screen, which while a new list loads are
- *  still the previous one's: true there means the rows were kept to an area,
- *  whatever has been asked for since. */
 export interface Ranking extends Ranked {
+  /** Names the whole list asked for, by city, sort and filters, whatever
+   *  area it is kept to: what its default view is remembered under (App.tsx). */
+  list: string;
   /** The period the counts cover: the route's, or the sort's own. */
   window: WindowDays;
   /** False while `items` are the previous query's, shown dimmed until this one answers. */
@@ -38,7 +41,7 @@ export interface Ranking extends Ranked {
   loadMore: () => void;
 }
 
-const NONE: Ranked = { items: [], total: 0, lines: null, zoned: false };
+const NONE: Ranked = { items: [], total: 0, lines: null, areaRows: false };
 
 // The rows after the first page, for the query named by `key`.
 interface More {
@@ -64,7 +67,7 @@ const isDefault = (r: Route) =>
 const shapes = new WeakMap<object, Ranked>();
 function shaped(d: BoardResponse | LedgerResponse): Ranked {
   let r = shapes.get(d);
-  if (!r) shapes.set(d, (r = { items: d.items, total: d.total, lines: "lines" in d ? d.lines : null, zoned: d.bbox != null }));
+  if (!r) shapes.set(d, (r = { items: d.items, total: d.total, lines: "lines" in d ? d.lines : null, areaRows: d.bbox != null }));
   return r;
 }
 
@@ -83,7 +86,7 @@ function pathOf(route: Route, offset: number, bbox = ""): string {
 export async function readRanking(route: Route, offset: number, signal?: AbortSignal, bbox = ""): Promise<Ranked> {
   const sort = sortOf(route.sort);
   const window = route.window ?? sort.window;
-  const share = offset === 0 && !bbox && isDefault(route);
+  const share = sharesFirstPage(offset, bbox, isDefault(route));
   if (sort.board) {
     return shaped(await api.boards(sort.board, window, route.cuisine, route.borough, signal, RANKING_PAGE, route.city, offset, share, bbox));
   }
@@ -92,7 +95,7 @@ export async function readRanking(route: Route, offset: number, signal?: AbortSi
 
 /** The first page, if the landing page has already read it. */
 function readyRanking(route: Route, bbox: string): Ranked | undefined {
-  if (bbox || !isDefault(route)) return undefined;
+  if (!sharesFirstPage(0, bbox, isDefault(route))) return undefined;
   const d = peekPage<BoardResponse | LedgerResponse>(pathOf(route, 0), route.city);
   return d && shaped(d);
 }
@@ -116,7 +119,8 @@ export function useRanking(route: Route, enabled: boolean, bbox = ""): Ranking {
   const query = sort.board
     ? `${sort.board}|${window}|${route.cuisine}|${route.borough}`
     : ledgerParams(filters);
-  const key = enabled ? `${route.city}|${query}|${bbox}|${attempt}` : null;
+  const list = `${route.city}|${query}`;
+  const key = enabled ? `${list}|${bbox}|${attempt}` : null;
 
   const page = (offset: number, signal: AbortSignal) => readRanking(route, offset, signal, bbox);
   const pageRef = useRef(page);
@@ -162,14 +166,18 @@ export function useRanking(route: Route, enabled: boolean, bbox = ""): Ranking {
   const items = useMemo(() => (tail.items.length ? [...shown.items, ...tail.items] : shown.items), [shown.items, tail.items]);
   // A retry has to reach the API, so the shared first page is dropped first.
   const forget = useRef(() => {});
-  forget.current = () => forgetPage(pathOf(route, 0), route.city);
+  // Only the whole city's first page is shared: a list kept to an area
+  // never read it, and dropping it would send the whole city back to the API.
+  forget.current = () => {
+    if (sharesFirstPage(0, bbox, isDefault(route))) forgetPage(pathOf(route, 0), route.city);
+  };
   const retry = useCallback(() => {
     forget.current();
     setAttempt((n) => n + 1);
   }, []);
 
   return {
-    items, total: tail.total ?? shown.total, lines: shown.lines, lead: shown.items, zoned: shown.zoned,
+    items, total: tail.total ?? shown.total, lines: shown.lines, lead: shown.items, areaRows: shown.areaRows, list,
     window, current: state.current, loading: state.loading, error: state.error, retry,
     hasMore: further, loadingMore, moreError: more.key === key ? more.error : null, loadMore,
   };

@@ -20,12 +20,14 @@ import { useTheme } from "./hooks/useTheme";
 import { useViewport } from "./hooks/useViewport";
 import { useWall } from "./hooks/useWall";
 import { cityView, pinBounds } from "./lib/cities";
-import { BOARD, SHEET, SHEET_PEEK, cityLayout, mapCover, mapSides } from "./lib/layout";
+import { BOARD, SHEET, SHEET_PEEK, cityLayout, mapCover, mapSides, type Edges } from "./lib/layout";
 import { PIN_LIMIT } from "./lib/paging";
 import { isRankable } from "./lib/rating";
 import { rowMetric } from "./lib/sorts";
-import { boxParam, zoneFor, zoneTarget, type MapLook, type Zone } from "./lib/zone";
-import type { MapPadding, MapPin, MapTarget } from "./map/MapView";
+import {
+  DefaultViews, adopt, boxParam, listCamera, reframe, viewZoom, zoneFor, type DefaultView, type Holding, type MapLook, type Zone,
+} from "./lib/zone";
+import type { MapPin, MapTarget } from "./map/MapView";
 import { HOME, setCurrentCity } from "./state/city";
 import "./components/city/City.css";
 
@@ -34,13 +36,9 @@ import "./components/city/City.css";
 const MapView = lazy(() => import("./map/MapView"));
 
 const PLACE_ZOOM = 15.2;
-
-/** Where the reader left the camera on zooming back out of an area. */
-interface Left {
-  city: string;
-  center: [number, number];
-  zoom: number;
-}
+/** The closest the list's pins are ever framed. */
+const LIST_MAX_ZOOM = 13.5;
+const NOT_HOLDING: Holding = { leaving: null, held: null };
 
 const NO_PINS: MapPin[] = [];
 const NO_DOTS: { lat: number; lng: number }[] = [];
@@ -98,15 +96,14 @@ export default function App() {
   const zone = listing && zoneState?.city === route.city ? zoneState : null;
   useEffect(() => setZone(null), [listing, route.city]);
   // On zooming back out by hand the camera stays where the reader put it,
-  // rather than being pulled back to frame the whole city: `leaving` holds
-  // that camera until the city's rows arrive, and `held` then names it after
-  // them, so the map treats it as that list's view (the target below).
-  const leaving = useRef<Left | null>(null);
-  const held = useRef<(Left & { id: string }) | null>(null);
+  // rather than being pulled back to frame the whole city (lib/zone.ts adopt).
+  const holding = useRef<Holding>(NOT_HOLDING);
   useEffect(() => {
-    leaving.current = null;
-    held.current = null;
+    holding.current = NOT_HOLDING;
   }, [listing, route.city]);
+  // Each list's default view, by list, for measuring a zone against while
+  // the rows on screen are only an area's.
+  const defaults = useRef(new DefaultViews());
 
   // A search lists its own answer in the panel (SearchResults), so the
   // ranking is not asked for under it and the map carries no pins of a list
@@ -209,15 +206,17 @@ export default function App() {
   // list changes and not before.
   const frame = useMemo(() => {
     const bounds = pinBounds(ranking.lead.flatMap((i) => (i.location ? [i.location] : [])));
-    return { bounds, id: bounds ? `list|${route.city}|${ranking.lead.map((i) => i.entity_key).join("\n")}` : `city|${route.city}` };
+    const view: DefaultView = bounds ? { bounds, maxZoom: LIST_MAX_ZOOM } : cityView(route.city);
+    return { view, id: bounds ? `list|${route.city}|${ranking.lead.map((i) => i.entity_key).join("\n")}` : `city|${route.city}` };
   }, [ranking.lead, route.city]);
-  // Out of an area by hand: once the whole city's rows are here, the camera
-  // the reader left becomes their view (see `leaving`).
-  if (leaving.current?.city === route.city && !zone && !ranking.zoned && ranking.current) {
-    held.current = { ...leaving.current, id: frame.id };
-    leaving.current = null;
-  }
-  const keptView = held.current?.id === frame.id ? held.current : null;
+  // The whole list's rows are on screen: its default view is known, and kept
+  // for while the rows are only an area's.
+  if (listing && ranking.current && !ranking.areaRows && !ranking.error) defaults.current.note(ranking.list, frame.view);
+  // Whether the reader's camera stands for the list's view (lib/zone.ts adopt).
+  holding.current = adopt(holding.current, {
+    city: route.city, zone: zone !== null, areaRows: ranking.areaRows, current: ranking.current, frameId: frame.id, placeOpen: key !== null,
+  });
+  const held = holding.current.held;
 
   const target: MapTarget = useMemo(() => {
     if (!inCity) {
@@ -229,53 +228,60 @@ export default function App() {
       // No coordinates (or not known yet): hold the map where it is.
       return at ? { id: `place|${route.city}|${key}`, center: [at.lng, at.lat], zoom: PLACE_ZOOM } : { id: `place|${route.city}|${key}|` };
     }
-    // Inside an area the camera is the reader's: never refit to rows that
-    // are only part of the list.
-    const area = zoneTarget(route.city, zone, ranking.zoned);
-    if (area) return area;
-    if (keptView) return { id: frame.id, center: keptView.center, zoom: keptView.zoom };
-    // The city's default view, which zooming in past narrows the list.
-    if (frame.bounds) return { id: frame.id, bounds: frame.bounds, maxZoom: 13.5, base: true };
-    return { id: frame.id, ...cityView(route.city), base: true };
-  }, [inCity, preview, view.phone, key, item, route.city, zone, ranking.zoned, frame, keptView]);
+    // Inside an area the camera is the reader's, and a camera the reader is
+    // holding, or a list that failed, does not move it (lib/zone.ts).
+    const cam = listCamera({ city: route.city, zone, areaRows: ranking.areaRows, failed: ranking.error !== null, frameId: frame.id, held });
+    if (cam.kind === "zone") return { id: cam.id, center: cam.center, zoom: cam.zoom };
+    if (cam.kind === "still") return { id: cam.id, still: true };
+    return { id: frame.id, ...frame.view };
+  }, [inCity, preview, view.phone, key, item, route.city, zone, ranking.areaRows, ranking.error, frame, held]);
 
-  const padding: MapPadding = useMemo(() => {
+  // The map's padding for the list with nothing open beside it: what its
+  // default view is framed in.
+  const listPadding: Edges = useMemo(() => {
+    if (view.phone) return { top: 56, right: 28, bottom: (peek ? SHEET_PEEK : Math.round(view.height * SHEET)) + 16, left: 28 };
+    const s = mapSides(view.width, cityLayout(view.width, "list"));
+    return { top: 48, right: s.right, bottom: 48, left: s.left };
+  }, [view.phone, view.width, view.height, peek]);
+  const padding: Edges = useMemo(() => {
     if (!inCity) {
       return view.phone
         ? { top: 80, right: 20, bottom: 40, left: 20 }
         : { top: 140, right: 40, bottom: 60, left: Math.round(view.width * 0.38) };
     }
-    return view.phone
-      ? { top: 56, right: 28, bottom: (peek ? SHEET_PEEK : Math.round(view.height * SHEET)) + 16, left: 28 }
-      : { top: 48, right: sides.right, bottom: 48, left: sides.left };
-  }, [inCity, view.phone, view.width, view.height, peek, sides]);
+    return view.phone || !key ? listPadding : { top: 48, right: sides.right, bottom: 48, left: sides.left };
+  }, [inCity, view.phone, view.width, key, listPadding, sides]);
   // What the list covers of the map: the area a reader zooms in on is only
   // the part they can see past it.
   const cover = useMemo(() => mapCover(view.width, view.height, peek), [view.width, view.height, peek]);
+  // The zoom of the list's default view, which zooming in past keeps the
+  // list to the map's area. Always the list asked for, whether or not the
+  // camera has gone there: the whole list's view when its rows have been
+  // seen, else the city's own view.
+  const base = viewZoom(defaults.current.get(ranking.list) ?? cityView(route.city), view.width, view.height, listPadding);
 
-  // A reader's move has settled (map/MapView.tsx): zoomed in past the city's
+  // A reader's move has settled (map/MapView.tsx): zoomed in past the list's
   // default view, the list follows what they can see; back out at it, the
-  // whole city again, with the camera left where they put it.
+  // whole city again, with the camera left where they put it. What can be
+  // seen changing under a still camera only reshapes an area in force.
   const zoneNow = useRef(zone);
   zoneNow.current = zone;
+  const baseNow = useRef(base);
+  baseNow.current = base;
   const onLook = useCallback((look: MapLook) => {
-    const next = zoneFor(route.city, look);
-    const here = { city: route.city, center: look.center, zoom: look.zoom };
-    if (next) {
-      leaving.current = null;
-      held.current = null;
-    } else if (zoneNow.current || leaving.current) {
-      leaving.current = here;
-    } else if (held.current) {
-      // Still the reader's camera, moved again.
-      held.current = { ...held.current, ...here };
+    if (!look.reader) {
+      setZone((z) => reframe(z, look));
+      return;
     }
+    const next = zoneFor(route.city, look, baseNow.current);
+    const h = holding.current;
+    if (next) holding.current = NOT_HOLDING;
+    else if (zoneNow.current || h.leaving) holding.current = { leaving: route.city, held: null };
     setZone(next);
   }, [route.city]);
   // The note's way out: the whole city, framed as it opened.
   const wholeCity = useCallback(() => {
-    leaving.current = null;
-    held.current = null;
+    holding.current = NOT_HOLDING;
     setZone(null);
   }, []);
 
@@ -345,7 +351,7 @@ export default function App() {
               {grab}
               <Leaderboard
                 route={route} go={go} scope={scope} facets={facets.current ? facets.data : null} ranking={ranking}
-                zoned={zone !== null} onWholeCity={wholeCity}
+                inZone={zone !== null} onWholeCity={wholeCity}
                 hot={lit} onHot={setHot} onOpen={openPlace} selected={null} hover={hover} theme={theme} onTheme={flipTheme}
               />
             </aside>

@@ -993,7 +993,12 @@ def ledger_page(conn, sub, category, window, cuisine, borough, needs, flaws, lim
     if ranked is None and offset == 0 and within is None:
         return ledger_first_page(conn, *args, fetch_all=fetch_all, limit=limit)
     if ranked is None:
-        ranked = LEDGER_CACHE.get(key, lambda: ledger_ranking(conn, *args, fetch_all=fetch_all))
+        rank = lambda: ledger_ranking(conn, *args, fetch_all=fetch_all)  # noqa: E731
+        # A reader inside an area has no limited query to fall back on, as a
+        # first page does, so one that has waited its turn on someone else's
+        # ranking of the same list ranks it itself rather than failing: a
+        # slower answer, not a 503 where the whole city would have answered.
+        ranked = LEDGER_CACHE.get(key, rank, on_timeout=rank if within is not None else None)
     if within is not None:
         ranked = tuple(r for r in ranked if r[0] in within)
     # A place in a cached ranking can have left the board since (a refresh
@@ -1357,6 +1362,19 @@ CATEGORY_BOARD = ("cr.rankable",
 assert set(RATING_BOARDS) == set(OVERALL_BOARDS), "RATING_BOARDS out of step with OverallBoard"
 
 
+# A board's order, as entity keys, for the boards read inside a map area
+# (board_items). Keyed by what decides the order -- city, board, filters,
+# `rated` -- and not by `window`, which only sets the counts shown beside
+# each row; with facets_version, so a refresh that brings in new evidence
+# starts afresh, and the TTL bounds what that misses, as on the ledger. A
+# board is a few thousand keys of ~25 bytes, so 16 of them are a few MB at
+# most. A request that waits past the wait for another's read of the same
+# board reads it itself rather than failing.
+BOARD_ORDER = RankCache(
+    LEDGER_CACHE_TTL, 16, LEDGER_CACHE_WAIT,
+    timeout_error=lambda: QueryCanceled("waited too long for another request's board"))
+
+
 def board_items(conn, sub, board, window, cuisine, borough, limit, offset, fetch_all, fetch_value,
                 rated=False, within=None):
     """One page of a rating board in the row shape ledger_page returns, and
@@ -1379,7 +1397,8 @@ def board_items(conn, sub, board, window, cuisine, borough, limit, offset, fetch
     `within` is a set of entity keys (geo.inside), or None for the whole
     city. As on the ledger (ledger_page), it picks places out of the whole
     board's order instead of ranking them apart: the board's keys are read
-    in order, the ones outside are dropped, and the page's rows are then
+    in order (or cut from BOARD_ORDER, which keeps that order a minute), the
+    ones outside are dropped, and the page's rows are then
     read for the page's keys alone, so `total` counts what the area holds.
     """
     params = {"sub": sub, "window": window, "limit": limit, "offset": offset}
@@ -1412,10 +1431,13 @@ def board_items(conn, sub, board, window, cuisine, borough, limit, offset, fetch
     if within is None:
         total = fetch_value(conn, f"select count(*) {base}", params, default=0)
     else:
-        # The whole board's order, by key only: a few thousand short rows.
-        kept = [r["entity_key"] for r in fetch_all(
-                    conn, f"select l.entity_key {base} order by {order_sql}, l.entity_key", params)
-                if r["entity_key"] in within]
+        # The whole board's order, by key only, kept a minute (BOARD_ORDER),
+        # so a reader panning and scrolling an area pays for it once.
+        def order():
+            return tuple(r["entity_key"] for r in fetch_all(
+                conn, f"select l.entity_key {base} order by {order_sql}, l.entity_key", params))
+        key = (facets_version(conn, fetch_value), sub, board, cuisine or None, borough or None, bool(rated))
+        kept = [k for k in BOARD_ORDER.get(key, order, on_timeout=order) if k in within]
         total = len(kept)
         keys = kept[offset:offset + limit]
         if not keys:
