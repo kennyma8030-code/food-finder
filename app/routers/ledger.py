@@ -128,6 +128,65 @@ def ledger(
                   items=_build_items(conn, sub, rows, window, bucket, topic))
 
 
+# How far down a list the map's pins reach. The map draws as many of them as
+# the view in front of it has room for, so zoomed in on one neighbourhood it
+# needs places from far below the list's first page; past this a place has a
+# few mentions, and the answer (about 60 bytes a pin) stops being small.
+PIN_POOL = 3000
+# The lists change when the scoring views refresh; a minute in the browser
+# is the ledger's own cache (queries.LEDGER_CACHE_TTL), and keeps a filter
+# switched off and on again from asking twice.
+_PIN_HEADERS = {"Cache-Control": "private, max-age=60"}
+
+
+def _pins(sub, placed):
+    """queries.ledger_top or board_top rows as the compact rows the map
+    reads: [position, key, name, lat, lng], for the places with coordinates
+    (app/geo.py), pinned where a ledger row is."""
+    rows = []
+    for position, r in placed:
+        places = geo.locations(sub, r["entity_key"])
+        if places:
+            rows.append([position, r["entity_key"],
+                         display_name(r["official_name"], r["entity_key"]),
+                         places[0]["lat"], places[0]["lng"]])
+    return JSONResponse(rows, headers=_PIN_HEADERS)
+
+
+@router.get("/api/ledger/pins", summary="Where a ledger list's places are")
+def ledger_pins(
+    sub: Sub,
+    category: LedgerCategory = "top",
+    window: Annotated[int, Query(description="Days: 7, 14, 30, 90, 180 or 365")] = 7,
+    cuisine: Annotated[Optional[str], Query(max_length=100)] = None,
+    borough: Annotated[Optional[str], Query(max_length=40)] = None,
+    need: Annotated[list[LedgerNeed], Query()] = [],
+    flaw: Annotated[list[LedgerFlaw], Query()] = [],
+    topic: Annotated[Optional[str], Query(max_length=80)] = None,
+    algo: Annotated[Algo, Query()] = "v1",
+    conn=Depends(get_conn),
+):
+    """The first 3,000 places of the list /api/ledger gives for the same
+    filters, for the map: the ones with known coordinates, in the list's
+    order, as compact rows because the client holds all of them:
+
+        [position, key, name, lat, lng]
+
+    `position` is the place's number in the list, counted over every place,
+    pinned or not. The list is read a page at a time, but the map shows
+    whichever of its places are in view, so it asks for them all at once.
+    """
+    checked_bucket(window)
+    needs, flaws = list(dict.fromkeys(need)), list(dict.fromkeys(flaw))
+    if set(needs) & set(flaws):
+        raise HTTPException(status_code=422,
+                            detail="an aspect cannot be both a need and a flaw")
+    topic = (topic or "").strip() or None
+    return _pins(sub, queries.ledger_top(conn, sub, category, window, cuisine, borough,
+                                         needs, flaws, PIN_POOL, fetch_all, fetch_value,
+                                         algo=algo, topic=topic))
+
+
 @router.get("/api/ledger/entity", response_model=LedgerItem,
             summary="One restaurant as a ledger row")
 def ledger_entity(
@@ -237,6 +296,26 @@ def boards(
                  cuisine=cuisine, borough=borough, lines=RatingLines(**lines),
                  total=total, limit=limit, offset=offset,
                  items=_build_items(conn, sub, rows, window, bucket, ratings=ratings))
+
+
+@router.get("/api/boards/pins", summary="Where a rating board's places are")
+def board_pins(
+    sub: Sub,
+    board: Annotated[RatingBoard, Query()] = "top",
+    cuisine: Annotated[Optional[str], Query(max_length=100)] = None,
+    borough: Annotated[Optional[str], Query(max_length=40)] = None,
+    conn=Depends(get_conn),
+):
+    """The first 3,000 places of the board /api/boards gives for the same
+    filters, for the map, as /api/ledger/pins gives a ledger list's:
+
+        [position, key, name, lat, lng]
+
+    503 until scoring.sql has built the rating, as the board is.
+    """
+    placed = rating_only(conn, lambda: queries.board_top(conn, sub, board, cuisine, borough,
+                                                         PIN_POOL, fetch_all))
+    return _pins(sub, placed)
 
 
 # What a place with category voices and no overall one reports overall.

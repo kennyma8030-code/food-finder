@@ -20,7 +20,7 @@ from apptest import NOW, AppCase
 
 import refresh
 import subreddits
-from app import queries
+from app import geo, queries
 from app.models import (CATEGORY_VOICE_FILTERS, OVERALL_BOARDS, RATING_CATEGORIES,
                         RatingBoard, VoiceFilter)
 from app.routers.ledger import build_rating, rating_only
@@ -236,6 +236,23 @@ class Rating(AppCase):
         taste = self.client.get("/api/boards?board=taste").json()
         self.assertEqual([i["entity_key"] for i in taste["items"]], ["alpha"])
 
+    def test_the_map_is_given_a_boards_places_in_the_boards_order(self):
+        top = self.client.get("/api/boards?board=top").json()["items"]
+        self.assertEqual([i["entity_key"] for i in top], ["beta", "alpha"])
+        where = {"alpha": [[40.72, -73.99, "1 A ST", "Manhattan"]], "beta": [[40.68, -73.95, "", ""]]}
+        with mock.patch.dict(geo._LOCATIONS, {subreddits.HOME: where}):
+            self.assertEqual(self.client.get("/api/boards/pins?board=top").json(),
+                             [[1, "beta", top[0]["name"], 40.68, -73.95],
+                              [2, "alpha", top[1]["name"], 40.72, -73.99]])
+            # A board's own places only, and a filter that empties it empties the map.
+            self.assertEqual([p[1] for p in self.client.get("/api/boards/pins?board=taste").json()],
+                             ["alpha"])
+            self.assertEqual(self.client.get("/api/boards/pins?board=top&cuisine=Nothing").json(), [])
+        # A place with no coordinates keeps its position and gets no pin.
+        with mock.patch.dict(geo._LOCATIONS, {subreddits.HOME: {"alpha": where["alpha"]}}):
+            self.assertEqual([p[:2] for p in self.client.get("/api/boards/pins?board=top").json()],
+                             [[2, "alpha"]])
+
     def test_every_count_clicks_through(self):
         def total(qs):
             return self.client.get(f"/api/restaurants/alpha/voices?{qs}").json()["total"]
@@ -273,4 +290,5 @@ class Rating(AppCase):
             self.assertIsNone(one["rating"])
             self.assertIsNone(self.client.get("/api/restaurants/alpha").json()["rating"])
             self.assertEqual(self.client.get("/api/boards").status_code, 503)
+            self.assertEqual(self.client.get("/api/boards/pins").status_code, 503)
             self.assertEqual(self.client.get("/api/restaurants/alpha/voices").status_code, 503)

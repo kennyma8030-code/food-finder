@@ -35,6 +35,12 @@
   pointer-events: none;
 }
 .pin.on .pin-tag { display: block }
+/* A place the view has no room to draw whole (lib/pins.ts): the same pin at
+   two fifths of the size, with a target to match so it does not take the
+   clicks meant for the map around it. Lit, it is a whole pin again. */
+.pin.small { width: 22px; height: 22px }
+.pin.small:not(.on) .pin-shape { transform: scale(.4) }
+.pin.small .pin-tag { left: 31px }
 .pin:focus-visible { outline: none }
 .pin:focus-visible .pin-halo { opacity: 1; stroke: var(--ink) }
 

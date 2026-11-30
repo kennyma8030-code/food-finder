@@ -1,5 +1,5 @@
 import type {
-  BoardId, CategoryVoice, BoardResponse, City, CommentSort, Extraction, Facets, Feed, LedgerItem, LedgerResponse, Mention, NameRow, Page, RatingCategory, RestaurantDetail, SearchMatched, SearchResponse, SearchVocabulary, Voice, WindowDays,
+  BoardId, CategoryVoice, BoardResponse, City, CommentSort, Extraction, Facets, Feed, LedgerItem, LedgerResponse, Mention, NameRow, Page, PinRow, RatingCategory, RestaurantDetail, SearchMatched, SearchResponse, SearchVocabulary, Voice, WindowDays,
 } from "./types";
 import type { Filters } from "../state/filters";
 import { currentCity, withCity } from "../state/city";
@@ -134,6 +134,20 @@ export const api = {
     if (cuisine) p.set("cuisine", cuisine);
     if (borough) p.set("borough", borough);
     return calmly(get<BoardResponse>(`/api/boards?${p}`, signal, city));
+  },
+  /** Where the first places of a ledger list are, for the map: the list
+   *  under the same filters, far past the page the panel has read. */
+  ledgerPins: (f: Filters, signal?: AbortSignal) => {
+    const p = new URLSearchParams(ledgerParams(f));
+    p.delete("limit");
+    return get<PinRow[]>(`/api/ledger/pins?${p}`, signal);
+  },
+  /** The same for a rating board. */
+  boardPins: (board: BoardId, cuisine: string, borough: string, signal?: AbortSignal) => {
+    const p = new URLSearchParams({ board });
+    if (cuisine) p.set("cuisine", cuisine);
+    if (borough) p.set("borough", borough);
+    return calmly(get<PinRow[]>(`/api/boards/pins?${p}`, signal));
   },
   /** A city's best-liked few, for the card beside its name on the landing
    *  page. Rated places only: the card prints a percentage for each, and the

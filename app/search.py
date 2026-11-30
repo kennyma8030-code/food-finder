@@ -59,6 +59,7 @@ import psycopg2.errors
 import embedding
 import subreddits
 
+from . import geo
 from . import parse as model_parse
 from . import queries
 from .db import (POOL_TIMEOUT, STATEMENT_TIMEOUT_MS, connection, fetch_all, fetch_value,
@@ -912,7 +913,11 @@ def _retrieve(sub, text, include, exclude, named, limit):
         comments = ([mine[m] for m in t["mention_ids"][:EVIDENCE_PER_PLACE] if m in mine]
                     if t["mention_ids"] is not None
                     else sorted(mine.values(), key=lambda e: e["rn"]))
+        # Pinned where the ledger pins it, so a search's list is on the map
+        # as a ranking's is.
+        places = geo.locations(sub, k)
         items.append({"entity_key": k, "name": display_name(i.get("official_name"), k),
+                      "location": places[0] if places else None,
                       "cuisine": i.get("cuisine"), "borough": i.get("borough"),
                       "neighborhood": hoods.get(k), "people": t["people"],
                       "total_people": i.get("total_people"),

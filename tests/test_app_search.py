@@ -23,7 +23,7 @@ from apptest import AppCase
 
 import embedding
 import subreddits
-from app import parse, queries, search
+from app import geo, parse, queries, search
 from app.search import Filter, Term, Vocabulary
 
 
@@ -755,6 +755,16 @@ class Endpoint(SearchCase):
         links = {c["comment_id"]: c["permalink"] for c in cellos["comments"]}
         self.assertIsNone(links["t1_c2"])
         self.assertTrue(links["t1_c1"].endswith("/a/1/"))
+
+    def test_a_result_is_pinned_where_the_ledger_pins_it(self):
+        where = {subreddits.HOME: {"katzs": [[40.7223, -73.9874, "205 E HOUSTON ST", "Manhattan"],
+                                             [40.7, -73.9, "", ""]]}}
+        with mock.patch.object(geo, "_LOCATIONS", where):
+            katzs, cellos = self.get("best pizza")["items"]
+        # The first location, as the ledger's rows have it; none is no pin.
+        self.assertEqual(katzs["location"], {"lat": 40.7223, "lng": -73.9874,
+                                             "address": "205 E HOUSTON ST", "borough": "Manhattan"})
+        self.assertIsNone(cellos["location"])
 
     def test_kinds_combine_and_a_knock_is_never_evidence(self):
         body = self.get("italian in manhattan")

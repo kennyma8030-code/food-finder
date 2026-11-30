@@ -7,10 +7,11 @@ import { capitalize, plural, redditUrl, titleCase, whereLine } from "../../lib/f
 import { previewTop } from "../../lib/layout";
 import type { Theme } from "../../lib/theme";
 import { CATEGORY_LABEL, isRankable, pct, people } from "../../lib/rating";
+import { commentTotal } from "../../lib/results";
 import { currentCity } from "../../state/city";
 import { Icon } from "../Icon";
 import { ThemeButton } from "../ThemeButton";
-import { CommentsPane, type VoiceView } from "./Comments";
+import { CommentsPane, type MatchView, type VoiceView } from "./Comments";
 import "./Place.css";
 
 interface Props {
@@ -24,6 +25,9 @@ interface Props {
   columns: boolean;
   /** Whether the comments are open. They are not until a number or "All comments" asks for them. */
   comments: boolean;
+  /** Opened from a search that counted comments for this place: the way to
+   *  those comments, which the search's list does not show under its rows. */
+  match?: MatchView | null;
   onComments: (open: boolean) => void;
   /** In preview, where the hovered row is, so the preview can sit level with it. */
   rowTop: number;
@@ -47,7 +51,8 @@ interface Props {
 
 interface Ui {
   key: string;
-  voices: VoiceView | null;
+  /** One number's comments, the search's ("match"), or all of them (null). */
+  voices: VoiceView | "match" | null;
   /** Counts the times a number sent the reader to the comments. */
   jumps: number;
 }
@@ -63,7 +68,7 @@ interface Ui {
  * comments, then from the restaurant to the list.
  */
 export function PlacePanels({
-  mode, entityKey, item, error, columns, comments: talking, onComments, rowTop, viewportHeight, grab, peek, dev, onOpen, onClose, onHold, onRelease,
+  mode, entityKey, item, error, columns, comments: talking, match = null, onComments, rowTop, viewportHeight, grab, peek, dev, onOpen, onClose, onHold, onRelease,
   theme, onTheme,
 }: Props) {
   const { data, error: detailError } = useRestaurant(entityKey);
@@ -116,7 +121,7 @@ export function PlacePanels({
     commentsTitle.current?.focus({ preventScroll: true });
   }, [ui.jumps]);
 
-  const show = (voices: VoiceView | null) => {
+  const show = (voices: Ui["voices"]) => {
     setUi({ key: entityKey, voices, jumps: ui.jumps + 1 });
     onComments(true);
   };
@@ -129,7 +134,8 @@ export function PlacePanels({
 
   const comments = (
     <CommentsPane
-      key={entityKey} entityKey={entityKey} view={ui.voices} dev={dev} title={commentsTitle}
+      key={entityKey} entityKey={entityKey} view={ui.voices === "match" ? null : ui.voices}
+      match={ui.voices === "match" ? match : null} dev={dev} title={commentsTitle}
       onAll={() => setUi({ ...ui, voices: null })}
     />
   );
@@ -176,6 +182,12 @@ export function PlacePanels({
                 <Head item={item} data={data} heading={heading} head={head} ask={ask} />
                 {/* The overview stays mounted under the comments, so going back finds it as it was left. */}
                 <div className="place-about" hidden={talking && !columns}>
+                  {match && (
+                    <button type="button" className="place-match" onClick={() => show("match")}>
+                      <span>“{match.query}”</span>
+                      <b>{plural(commentTotal(match.item), "comment", "comments")}</b>
+                    </button>
+                  )}
                   <About item={item} data={data} failed={!!detailError} ask={ask} allComments={allComments} />
                 </div>
                 {talking && !columns && (

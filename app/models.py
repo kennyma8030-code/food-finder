@@ -664,6 +664,9 @@ class SearchItem(BaseModel):
     comment_count: Optional[int] = None
     mention_ids: Optional[list[int]] = None
     comments: list[Mention]
+    # Where the map pins it, as on a ledger row; None when it has no known
+    # coordinates, and the place stays in the list unpinned.
+    location: Optional[Location] = None
 
 
 class SearchMatched(BaseModel):
