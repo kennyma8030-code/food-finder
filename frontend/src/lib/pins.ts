@@ -134,3 +134,15 @@ export function pinRoom(spots: Spot[], box: Box, most: number, keep = -1): { who
   }
   return { whole, small };
 }
+
+/** A list's places for the map (the pins endpoints), shown only when they
+ *  answer the same ask as the rows on screen: `asked` is the key the places
+ *  were fetched for and `rows` the key of the rows shown. While the next
+ *  list loads both are still the last one's, so the map keeps its pins
+ *  between two sorts; but places of another map area or sort never number
+ *  pins against rows they do not match, since an area's positions are
+ *  counted within it (app/routers/ledger.py). Null, and the map pins the
+ *  rows read so far, until the two agree. */
+export function matchingPool<T>(places: T | null, failed: boolean, asked: string | null, rows: string | null): T | null {
+  return places !== null && !failed && rows !== null && asked === rows ? places : null;
+}

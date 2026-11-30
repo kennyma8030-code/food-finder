@@ -960,9 +960,19 @@ LEDGER_CACHE = RankCache(
 
 
 def ledger_page(conn, sub, category, window, cuisine, borough, needs, flaws, limit,
-                fetch_all, fetch_value, algo="v1", topic=None, offset=0):
+                fetch_all, fetch_value, algo="v1", topic=None, offset=0, within=None):
     """One ranked page for (category, window, filters) and the number of
     places the whole list holds.
+
+    `within` is a set of entity keys (geo.inside: the places pinned in the
+    map's visible area), or None for the whole city. It picks rows out of
+    the whole list's ranking rather than ranking those places on their own,
+    so a place keeps its order, counts and scores, and the gems median and
+    flaw cut-offs stay the city's, whatever area is shown. The coordinates
+    live in memory, not in the database, which is the other reason it is
+    applied here and not in SQL. A list read inside an area is always cut
+    from the cached ranking, so a reader panning the map costs one ranking
+    a minute rather than one per move.
 
     Most lists are only ever read to their first page, so a first page is
     answered by the ranking statement with a LIMIT, as it always was, and
@@ -981,10 +991,12 @@ def ledger_page(conn, sub, category, window, cuisine, borough, needs, flaws, lim
             algo, topic)
     key = (facets_version(conn, fetch_value),) + args
     ranked = LEDGER_CACHE.peek(key)
-    if ranked is None and offset == 0:
+    if ranked is None and offset == 0 and within is None:
         return ledger_first_page(conn, *args, fetch_all=fetch_all, limit=limit)
     if ranked is None:
-        ranked = _ledger_ranked(conn, key, args, fetch_all)
+        ranked = _ledger_ranked(conn, key, args, fetch_all, fallback=within is not None)
+    if within is not None:
+        ranked = tuple(r for r in ranked if r[0] in within)
     # A place in a cached ranking can have left the board since (a refresh
     # that only re-resolved names merged it away). The client takes a short
     # page for the end of the list, so a page is topped up from the places
@@ -997,22 +1009,39 @@ def ledger_page(conn, sub, category, window, cuisine, borough, needs, flaws, lim
     return rows, len(ranked)
 
 
-def _ledger_ranked(conn, key, args, fetch_all):
+def _ledger_ranked(conn, key, args, fetch_all, fallback=False):
     """The whole ranking for ledger_page's `key` and `args`, from the cache
-    or ranked now and kept there."""
-    return LEDGER_CACHE.get(key, lambda: ledger_ranking(conn, *args, fetch_all=fetch_all))
+    or ranked now and kept there.
+
+    `fallback` is for a reader inside a map area, who has no limited query
+    to fall back on as a first page does: one that has waited its turn on
+    someone else's ranking of the same list ranks it itself rather than
+    failing, a slower answer and not a 503 where the whole city would have
+    answered."""
+    def rank():
+        return ledger_ranking(conn, *args, fetch_all=fetch_all)
+    return LEDGER_CACHE.get(key, rank, on_timeout=rank if fallback else None)
 
 
 def ledger_top(conn, sub, category, window, cuisine, borough, needs, flaws, limit,
-               fetch_all, fetch_value, algo="v1", topic=None):
+               fetch_all, fetch_value, algo="v1", topic=None, within=None):
     """The first `limit` places of one list as (position, row) pairs, each
     row its entity_key and official_name: what the map needs to pin them,
     with none of the counts a page carries. Cut from the same cached ranking
     as the list's pages (ledger_page), so the pins and the rows are one
-    order. A place that has left the board since keeps its position empty."""
+    order. A place that has left the board since keeps its position empty.
+
+    `within` keeps the list to a map area as ledger_page does, and the
+    positions are then counted within the area, as the area's rows are
+    numbered: the pins and the rows beside them agree. The area's pins are
+    cut from the same cached ranking as its pages, so a pan costs neither a
+    ranking."""
     args = (sub, category, window, cuisine, borough, tuple(sorted(needs)), tuple(sorted(flaws)),
             algo, topic)
-    ranked = _ledger_ranked(conn, (facets_version(conn, fetch_value),) + args, args, fetch_all)
+    ranked = _ledger_ranked(conn, (facets_version(conn, fetch_value),) + args, args, fetch_all,
+                            fallback=within is not None)
+    if within is not None:
+        ranked = tuple(r for r in ranked if r[0] in within)
     keys = [r[0] for r in ranked[:limit]]
     if not keys:
         return []
@@ -1373,6 +1402,19 @@ CATEGORY_BOARD = ("cr.rankable",
 assert set(RATING_BOARDS) == set(OVERALL_BOARDS), "RATING_BOARDS out of step with OverallBoard"
 
 
+# A board's order, as entity keys, for the boards read inside a map area
+# (board_items, board_top). Keyed by what decides the order -- city, board,
+# filters, `rated` -- and not by `window`, which only sets the counts shown
+# beside each row; with facets_version, so a refresh that brings in new
+# evidence starts afresh, and the TTL bounds what that misses, as on the
+# ledger. A board is a few thousand keys of ~25 bytes, so 16 of them are a
+# few MB at most. A request that waits past the wait for another's read of
+# the same board reads it itself rather than failing.
+BOARD_ORDER = RankCache(
+    LEDGER_CACHE_TTL, 16, LEDGER_CACHE_WAIT,
+    timeout_error=lambda: QueryCanceled("waited too long for another request's board"))
+
+
 def _board_source(sub, board, cuisine, borough, rated=False):
     """What a rating board holds and how it is ordered, as (the FROM and
     WHERE, the ORDER BY, their params): one text for the board's pages and
@@ -1405,24 +1447,52 @@ def _board_source(sub, board, cuisine, borough, rated=False):
     return f"{source} where {' and '.join(filters)}", order_sql, params
 
 
-def board_top(conn, sub, board, cuisine, borough, limit, fetch_all):
+def _board_order(conn, sub, board, cuisine, borough, rated, fetch_all, fetch_value):
+    """The whole board's order, by key only, kept a minute (BOARD_ORDER): one
+    read for every page and every pin of a board inside a map area, however
+    often the reader pans."""
+    base, order_sql, params = _board_source(sub, board, cuisine, borough, rated)
+
+    def order():
+        return tuple(r["entity_key"] for r in fetch_all(
+            conn, f"select l.entity_key {base} order by {order_sql}, l.entity_key", params))
+    key = (facets_version(conn, fetch_value), sub, board, cuisine or None, borough or None, bool(rated))
+    return BOARD_ORDER.get(key, order, on_timeout=order)
+
+
+def board_top(conn, sub, board, cuisine, borough, limit, fetch_all, fetch_value=None, within=None):
     """The first `limit` places of a rating board as (position, row) pairs,
     each row its entity_key and official_name, in the board's order: what
     the map needs to pin them (ledger_top is the ledger's). Raises one of
-    RATING_MISSING as board_items does."""
-    base, order_sql, params = _board_source(sub, board, cuisine, borough)
-    params["limit"] = limit
-    rows = fetch_all(conn, f"""
+    RATING_MISSING as board_items does.
+
+    `within` keeps the board to a map area as board_items does, cut from the
+    same cached order (BOARD_ORDER), and the positions are then counted
+    within the area, as the area's rows are numbered."""
+    if within is None:
+        base, order_sql, params = _board_source(sub, board, cuisine, borough)
+        params["limit"] = limit
+        rows = fetch_all(conn, f"""
+            select l.entity_key, l.official_name
+            {base}
+            order by {order_sql}, l.entity_key
+            limit %(limit)s
+        """, params)
+        return list(enumerate(rows, 1))
+    keys = [k for k in _board_order(conn, sub, board, cuisine, borough, False, fetch_all, fetch_value)
+            if k in within][:limit]
+    if not keys:
+        return []
+    found = {r["entity_key"]: r for r in fetch_all(conn, """
         select l.entity_key, l.official_name
-        {base}
-        order by {order_sql}, l.entity_key
-        limit %(limit)s
-    """, params)
-    return list(enumerate(rows, 1))
+        from entity_leaderboard l
+        where l.subreddit = %(sub)s and l.entity_key = any(%(keys)s)
+    """, {"sub": sub, "keys": keys})}
+    return [(n, found[k]) for n, k in enumerate(keys, 1) if k in found]
 
 
 def board_items(conn, sub, board, window, cuisine, borough, limit, offset, fetch_all, fetch_value,
-                rated=False):
+                rated=False, within=None):
     """One page of a rating board in the row shape ledger_page returns, and
     the number of places the board holds (right even for a page past the
     end). The rating itself is added per page by ratings_for, like any
@@ -1439,11 +1509,30 @@ def board_items(conn, sub, board, window, cuisine, borough, limit, offset, fetch
     thousand cached rows and one over the page's mentions. Raises one of
     RATING_MISSING when the rating views are missing or stale; the route
     turns that into a 503.
+
+    `within` is a set of entity keys (geo.inside), or None for the whole
+    city. As on the ledger (ledger_page), it picks places out of the whole
+    board's order instead of ranking them apart: the board's keys are cut
+    from BOARD_ORDER, which keeps that order a minute, the ones outside are
+    dropped, and the page's rows are then read for the page's keys alone,
+    so `total` counts what the area holds.
     """
     base, order_sql, params = _board_source(sub, board, cuisine, borough, rated)
     params.update(window=window, limit=limit, offset=offset)
 
-    total = fetch_value(conn, f"select count(*) {base}", params, default=0)
+    if within is None:
+        total = fetch_value(conn, f"select count(*) {base}", params, default=0)
+    else:
+        kept = [k for k in _board_order(conn, sub, board, cuisine, borough, rated, fetch_all, fetch_value)
+                if k in within]
+        total = len(kept)
+        keys = kept[offset:offset + limit]
+        if not keys:
+            return [], total
+        # The same statement as any page, held to this page's keys: a subset
+        # of one ordering keeps that ordering, so the rows come back in it.
+        base += " and l.entity_key = any(%(keys)s)"
+        params.update(keys=keys, offset=0)
     rows = fetch_all(conn, f"""
         with page as (
           select l.entity_key, l.official_name, l.cuisine, l.boroughs,

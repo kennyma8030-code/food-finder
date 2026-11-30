@@ -70,6 +70,8 @@ export interface LedgerResponse {
   borough: string | null;
   needs: Need[];
   flaws: Flaw[];
+  /** The map's area the rows were kept to, [west, south, east, north]; null for the whole city. */
+  bbox: number[] | null;
   total: number;
   items: LedgerItem[];
 }
@@ -255,6 +257,8 @@ export interface BoardResponse {
   bucket_days: 1 | 7;
   cuisine: string | null;
   borough: string | null;
+  /** As on LedgerResponse. */
+  bbox: number[] | null;
   lines: RatingLines;
   total: number;
   limit: number;

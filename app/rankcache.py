@@ -54,7 +54,11 @@ class RankCache:
         self._entries = OrderedDict()      # key -> (computed_at, value), LRU last
         self._flights = {}                 # key -> _Flight while it is computed
 
-    def get(self, key, compute):
+    def get(self, key, compute, on_timeout=None):
+        """`on_timeout`, if given, answers a caller whose wait for another's
+        computation ran out, instead of timeout_error(): for a request that
+        has a way to answer without the shared result and should take it
+        rather than fail. What it returns is not cached."""
         with self._lock:
             hit = self._fresh(key)
             if hit is not None:
@@ -65,6 +69,8 @@ class RankCache:
                 flight = self._flights[key] = _Flight()
         if not leader:
             if not flight.done.wait(self.wait):
+                if on_timeout is not None:
+                    return on_timeout()
                 raise self.timeout_error()
             if flight.error is not None:
                 raise flight.error

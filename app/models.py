@@ -564,6 +564,9 @@ class Ledger(BaseModel):
     borough: Optional[str] = None
     needs: list[str] = Field(default_factory=list)
     flaws: list[str] = Field(default_factory=list)
+    # The map area the rows were kept to, [west, south, east, north]; null
+    # for the whole city.
+    bbox: Optional[list[float]] = None
     # The number of places that match, on every page, a page past the end
     # included.
     total: int
@@ -581,6 +584,8 @@ class Board(BaseModel):
     bucket_days: int
     cuisine: Optional[str] = None
     borough: Optional[str] = None
+    # As on Ledger: the map area the rows were kept to, or null.
+    bbox: Optional[list[float]] = None
     lines: RatingLines
     total: int
     limit: int

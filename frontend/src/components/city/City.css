@@ -191,6 +191,22 @@
 .board-msg { padding: 28px 20px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; font-size: 16px }
 .board-msg-sub { font: var(--small); color: var(--small-ink) }
 
+/* The list kept to the map's area: one more pill on the panel, over the
+   rows it describes, with the way back to the whole city filled in the
+   accent, as a filter in force is. */
+.zone-note {
+  flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  margin: 0 14px 6px; padding: 5px 5px 5px 16px; border-radius: var(--r-pill); background: var(--surface); box-shadow: var(--lift);
+  font-size: 13px; font-weight: 600;
+}
+.zone-note-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2) }
+.zone-clear {
+  flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px 0 12px;
+  border: 0; border-radius: var(--r-pill); background: var(--accent); color: var(--on-accent); box-shadow: var(--lift-accent);
+  font-size: 13px; font-weight: 600; white-space: nowrap;
+}
+.zone-clear:hover { background: var(--accent-deep) }
+
 @media (max-width: 720px) {
   /* The panel becomes a sheet over the bottom of the map. Its handle folds
      it down to a strip, for a look at the map, and back. */
@@ -212,6 +228,7 @@
   .board-body, .board-head, .rows { flex-shrink: 0 }
   .board-head { padding: 6px 16px 12px }
   .rows { padding-left: 10px; padding-right: 10px }
+  .zone-note { margin: 0 10px 6px }
 
   /* The rail folds into a bar over the list: sorts in a row that scrolls
      sideways, filters as pills that wrap. The wordmark sits at the top right. */

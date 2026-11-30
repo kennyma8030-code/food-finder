@@ -253,6 +253,34 @@ class Rating(AppCase):
             self.assertEqual([p[:2] for p in self.client.get("/api/boards/pins?board=top").json()],
                              [[2, "alpha"]])
 
+    def test_a_board_kept_to_the_maps_area(self):
+        # beta is pinned outside the box, alpha inside; ?bbox= keeps alpha
+        # alone and counts it alone, and a box around both keeps the board's
+        # own order. Its rating is the one the whole board gives it.
+        pins = {subreddits.HOME: {"alpha": [[40.7, -74.0, "", ""]], "beta": [[41.5, -73.0, "", ""]]}}
+        whole = self.client.get("/api/boards?board=top").json()
+        with mock.patch.object(geo, "_LOCATIONS", pins):
+            area = self.client.get("/api/boards?board=top&bbox=-74.1,40.6,-73.9,40.8").json()
+            both = self.client.get("/api/boards?board=top&bbox=-75,40,-72,42").json()
+            past = self.client.get("/api/boards?board=top&bbox=-75,40,-72,42&offset=2").json()
+            empty = self.client.get("/api/boards?board=top&bbox=-1,-1,1,1").json()
+            # The map's pins for the area are its places, numbered within it:
+            # alpha is second on the whole board and first in the area.
+            area_pins = self.client.get("/api/boards/pins?board=top&bbox=-74.1,40.6,-73.9,40.8").json()
+            city_pins = self.client.get("/api/boards/pins?board=top").json()
+            none_pins = self.client.get("/api/boards/pins?board=top&bbox=-1,-1,1,1").json()
+        self.assertEqual(area_pins, [[1, "alpha", area["items"][0]["name"], 40.7, -74.0]])
+        self.assertEqual([p[:2] for p in city_pins], [[1, "beta"], [2, "alpha"]])
+        self.assertEqual(none_pins, [])
+        self.assertEqual(self.client.get("/api/boards/pins?board=top&bbox=1,2,3").status_code, 422)
+        self.assertEqual(([i["entity_key"] for i in area["items"]], area["total"]), (["alpha"], 1))
+        self.assertEqual(area["bbox"], [-74.1, 40.6, -73.9, 40.8])
+        self.assertEqual(area["items"][0]["rating"],
+                         next(i for i in whole["items"] if i["entity_key"] == "alpha")["rating"])
+        self.assertEqual(([i["entity_key"] for i in both["items"]], both["total"]), (["beta", "alpha"], 2))
+        self.assertEqual((past["items"], past["total"]), ([], 2))
+        self.assertEqual((empty["items"], empty["total"]), ([], 0))
+
     def test_every_count_clicks_through(self):
         def total(qs):
             return self.client.get(f"/api/restaurants/alpha/voices?{qs}").json()["total"]

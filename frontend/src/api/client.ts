@@ -182,22 +182,27 @@ export function forgetPage(path: string, city: string = currentCity()): void {
   memo.delete(`${city}|${pageId(path)}`);
 }
 
-export const ledgerPath = (f: Filters, limit = 50, offset = 0) => `/api/ledger?${ledgerParams(f, limit, offset)}`;
+/** `bbox` is the map's area the list is kept to (lib/zone.ts boxParam), or
+ *  empty for the whole city. Last, so the paths without one are as they were. */
+export const ledgerPath = (f: Filters, limit = 50, offset = 0, bbox = "") =>
+  `/api/ledger?${ledgerParams(f, limit, offset)}${bbox ? `&bbox=${encodeURIComponent(bbox)}` : ""}`;
 
 export function boardsPath(
-  board: BoardId, window: WindowDays, cuisine: string, borough: string, limit = 50, offset = 0,
+  board: BoardId, window: WindowDays, cuisine: string, borough: string, limit = 50, offset = 0, bbox = "",
 ): string {
   const p = new URLSearchParams({ board, window: String(window), limit: String(limit) });
   if (offset) p.set("offset", String(offset));
   if (cuisine) p.set("cuisine", cuisine);
   if (borough) p.set("borough", borough);
+  if (bbox) p.set("bbox", bbox);
   return `/api/boards?${p}`;
 }
 
 export const api = {
-  /** `share` is for an unfiltered first page only; see "A city's first page of ranking, shared". */
-  ledger: (f: Filters, signal?: AbortSignal, limit = 50, city?: string, offset = 0, share = false) => {
-    const path = ledgerPath(f, limit, offset);
+  /** `share` is for an unfiltered first page only; see "A city's first page of ranking, shared".
+   *  `bbox` keeps the list to an area of the map (ledgerPath). */
+  ledger: (f: Filters, signal?: AbortSignal, limit = 50, city?: string, offset = 0, share = false, bbox = "") => {
+    const path = ledgerPath(f, limit, offset, bbox);
     if (!share) return get<LedgerResponse>(path, signal, city);
     const c = city ?? currentCity();
     return until(cached(pageId(path), () => get<LedgerResponse>(path, undefined, c), c, PAGE_TTL), signal);
@@ -205,25 +210,28 @@ export const api = {
   /** Restaurants ranked by the rating. The window only sets the counts beside each row. */
   boards: (
     board: BoardId, window: WindowDays, cuisine: string, borough: string, signal?: AbortSignal, limit = 50, city?: string,
-    offset = 0, share = false,
+    offset = 0, share = false, bbox = "",
   ) => {
-    const path = boardsPath(board, window, cuisine, borough, limit, offset);
+    const path = boardsPath(board, window, cuisine, borough, limit, offset, bbox);
     if (!share) return calmly(get<BoardResponse>(path, signal, city));
     const c = city ?? currentCity();
     return until(cached(pageId(path), () => calmly(get<BoardResponse>(path, undefined, c)), c, PAGE_TTL), signal);
   },
   /** Where the first places of a ledger list are, for the map: the list
    *  under the same filters, far past the page the panel has read. */
-  ledgerPins: (f: Filters, signal?: AbortSignal) => {
+  ledgerPins: (f: Filters, signal?: AbortSignal, bbox = "") => {
     const p = new URLSearchParams(ledgerParams(f));
     p.delete("limit");
+    // Kept to the map area the list is, numbered within it (ledgerPath).
+    if (bbox) p.set("bbox", bbox);
     return get<PinRow[]>(`/api/ledger/pins?${p}`, signal);
   },
   /** The same for a rating board. */
-  boardPins: (board: BoardId, cuisine: string, borough: string, signal?: AbortSignal) => {
+  boardPins: (board: BoardId, cuisine: string, borough: string, signal?: AbortSignal, bbox = "") => {
     const p = new URLSearchParams({ board });
     if (cuisine) p.set("cuisine", cuisine);
     if (borough) p.set("borough", borough);
+    if (bbox) p.set("bbox", bbox);
     return calmly(get<PinRow[]>(`/api/boards/pins?${p}`, signal));
   },
   /** A city's best-liked few, for the card beside its name on the landing

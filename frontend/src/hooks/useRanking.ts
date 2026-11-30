@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, boardsPath, forgetPage, ledgerParams, ledgerPath, peekPage } from "../api/client";
 import type { BoardResponse, LedgerItem, LedgerResponse, PinRow, RatingLines, WindowDays } from "../api/types";
-import { NO_TAIL, RANKING_PAGE, hasMore, withPage, type Tail } from "../lib/paging";
+import { NO_TAIL, RANKING_PAGE, hasMore, sharesFirstPage, withPage, type Tail } from "../lib/paging";
+import { matchingPool } from "../lib/pins";
 import { sortOf } from "../lib/sorts";
 import { DEFAULT_SORT, ledgerFilters, type Route } from "../state/route";
 import { useFetch } from "./useFetch";
@@ -10,9 +11,18 @@ interface Ranked {
   items: LedgerItem[];
   total: number;
   lines: RatingLines | null;
+  /** The rows were kept to an area of the map (the answer's own bbox), so
+   *  they are part of the city's list, not all of it. This describes the
+   *  rows on screen, which while a new list loads are still the previous
+   *  one's, whatever has been asked for since: App.tsx's `zone` is what is
+   *  asked for. */
+  areaRows: boolean;
 }
 
 export interface Ranking extends Ranked {
+  /** Names the whole list asked for, by city, sort and filters, whatever
+   *  area it is kept to: what its default view is remembered under (App.tsx). */
+  list: string;
   /** The period the counts cover: the route's, or the sort's own. */
   window: WindowDays;
   /** False while `items` are the previous query's, shown dimmed until this one answers. */
@@ -36,7 +46,7 @@ export interface Ranking extends Ranked {
   loadMore: () => void;
 }
 
-const NONE: Ranked = { items: [], total: 0, lines: null };
+const NONE: Ranked = { items: [], total: 0, lines: null, areaRows: false };
 
 // The rows after the first page, for the query named by `key`.
 interface More {
@@ -62,34 +72,35 @@ const isDefault = (r: Route) =>
 const shapes = new WeakMap<object, Ranked>();
 function shaped(d: BoardResponse | LedgerResponse): Ranked {
   let r = shapes.get(d);
-  if (!r) shapes.set(d, (r = { items: d.items, total: d.total, lines: "lines" in d ? d.lines : null }));
+  if (!r) shapes.set(d, (r = { items: d.items, total: d.total, lines: "lines" in d ? d.lines : null, areaRows: d.bbox != null }));
   return r;
 }
 
 /** Where `route`'s ranking is asked for: the path, which is also what the shared first page is kept under. */
-function pathOf(route: Route, offset: number): string {
+function pathOf(route: Route, offset: number, bbox = ""): string {
   const sort = sortOf(route.sort);
   const window = route.window ?? sort.window;
   return sort.board
-    ? boardsPath(sort.board, window, route.cuisine, route.borough, RANKING_PAGE, offset)
-    : ledgerPath(ledgerFilters(route, window), RANKING_PAGE, offset);
+    ? boardsPath(sort.board, window, route.cuisine, route.borough, RANKING_PAGE, offset, bbox)
+    : ledgerPath(ledgerFilters(route, window), RANKING_PAGE, offset, bbox);
 }
 
-/** One page of `route`'s ranking. The first page of a freshly opened city is
- *  shared with whoever else asks for it (api/client.ts). */
-export async function readRanking(route: Route, offset: number, signal?: AbortSignal): Promise<Ranked> {
+/** One page of `route`'s ranking, kept to the map area `bbox` if one is
+ *  given. The first page of a freshly opened city, with no area, is shared
+ *  with whoever else asks for it (api/client.ts). */
+export async function readRanking(route: Route, offset: number, signal?: AbortSignal, bbox = ""): Promise<Ranked> {
   const sort = sortOf(route.sort);
   const window = route.window ?? sort.window;
-  const share = offset === 0 && isDefault(route);
+  const share = sharesFirstPage(offset, bbox, isDefault(route));
   if (sort.board) {
-    return shaped(await api.boards(sort.board, window, route.cuisine, route.borough, signal, RANKING_PAGE, route.city, offset, share));
+    return shaped(await api.boards(sort.board, window, route.cuisine, route.borough, signal, RANKING_PAGE, route.city, offset, share, bbox));
   }
-  return shaped(await api.ledger(ledgerFilters(route, window), signal, RANKING_PAGE, route.city, offset, share));
+  return shaped(await api.ledger(ledgerFilters(route, window), signal, RANKING_PAGE, route.city, offset, share, bbox));
 }
 
 /** The first page, if the landing page has already read it. */
-function readyRanking(route: Route): Ranked | undefined {
-  if (!isDefault(route)) return undefined;
+function readyRanking(route: Route, bbox: string): Ranked | undefined {
+  if (!sharesFirstPage(0, bbox, isDefault(route))) return undefined;
   const d = peekPage<BoardResponse | LedgerResponse>(pathOf(route, 0), route.city);
   return d && shaped(d);
 }
@@ -98,9 +109,12 @@ function readyRanking(route: Route): Ranked | undefined {
  * The one ranked list the city view shows, for whichever sort is chosen,
  * read a page at a time down to its last place. The list and the map's pins
  * are both drawn from this, so they cannot disagree. `enabled` is false on
- * the landing page, which has no list.
+ * the landing page, which has no list. `bbox` (lib/zone.ts boxParam) keeps it
+ * to the area of the map the reader has zoomed in on; empty, the whole city.
+ * The area is applied by the API to the whole list, not to the rows already
+ * here: only the API has read past them.
  */
-export function useRanking(route: Route, enabled: boolean): Ranking {
+export function useRanking(route: Route, enabled: boolean, bbox = ""): Ranking {
   const sort = sortOf(route.sort);
   const window = route.window ?? sort.window;
   const [attempt, setAttempt] = useState(0);
@@ -110,18 +124,20 @@ export function useRanking(route: Route, enabled: boolean): Ranking {
   const query = sort.board
     ? `${sort.board}|${window}|${route.cuisine}|${route.borough}`
     : ledgerParams(filters);
-  const key = enabled ? `${route.city}|${query}|${attempt}` : null;
+  const list = `${route.city}|${query}`;
+  const key = enabled ? `${list}|${bbox}|${attempt}` : null;
 
-  const page = (offset: number, signal: AbortSignal) => readRanking(route, offset, signal);
+  const page = (offset: number, signal: AbortSignal) => readRanking(route, offset, signal, bbox);
   const pageRef = useRef(page);
   pageRef.current = page;
 
-  const state = useFetch<Ranked>(key, (signal) => page(0, signal), () => readyRanking(route));
+  const state = useFetch<Ranked>(key, (signal) => page(0, signal), () => readyRanking(route, bbox));
   // The same list's places for the map, asked for beside its first page. A
   // page is fifty rows of a list of thousands, and pins for those alone lie
   // in a heap on the best-known streets and leave the rest of the map bare.
+  // Kept to the same map area, so its positions are the area's rows' numbers.
   const placed = useFetch<PinRow[]>(key, (signal) =>
-    (sort.board ? api.boardPins(sort.board, route.cuisine, route.borough, signal) : api.ledgerPins(filters, signal)));
+    (sort.board ? api.boardPins(sort.board, route.cuisine, route.borough, signal, bbox) : api.ledgerPins(filters, signal, bbox)));
 
   // ---- The pages after the first. They belong to one key: a new sort or
   // filter drops them, and an answer for the old one is thrown away, because
@@ -161,18 +177,21 @@ export function useRanking(route: Route, enabled: boolean): Ranking {
   const items = useMemo(() => (tail.items.length ? [...shown.items, ...tail.items] : shown.items), [shown.items, tail.items]);
   // A retry has to reach the API, so the shared first page is dropped first.
   const forget = useRef(() => {});
-  forget.current = () => forgetPage(pathOf(route, 0), route.city);
+  // Only the whole city's first page is shared: a list kept to an area
+  // never read it, and dropping it would send the whole city back to the API.
+  forget.current = () => {
+    if (sharesFirstPage(0, bbox, isDefault(route))) forgetPage(pathOf(route, 0), route.city);
+  };
   const retry = useCallback(() => {
     forget.current();
     setAttempt((n) => n + 1);
   }, []);
-  // Kept like the list is while the next one loads, so the map does not
-  // fall back to a page's worth of pins between two sorts.
-  const pooled = placed.dataKey?.startsWith(`${route.city}|`) ?? false;
-  const pool = placed.data && !placed.error && (placed.current || (placed.loading && pooled)) ? placed.data : null;
+  // Only the places that answer the same ask as the rows on screen
+  // (lib/pins.ts matchingPool); until they do the map pins the loaded rows.
+  const pool = matchingPool(placed.data, placed.error !== null, placed.dataKey, shown === NONE ? null : state.dataKey);
 
   return {
-    items, total: tail.total ?? shown.total, lines: shown.lines, lead: shown.items, pool,
+    items, total: tail.total ?? shown.total, lines: shown.lines, lead: shown.items, pool, areaRows: shown.areaRows, list,
     window, current: state.current, loading: state.loading, error: state.error, retry,
     hasMore: further, loadingMore, moreError: more.key === key ? more.error : null, loadMore,
   };

@@ -1,9 +1,24 @@
 // Run with: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { openBox, pinBudget, pinRoom, type Box, type Spot } from "../src/lib/pins.ts";
+import { matchingPool, openBox, pinBudget, pinRoom, type Box, type Spot } from "../src/lib/pins.ts";
 
 const WINDOW: Box = { left: 0, top: 0, right: 1000, bottom: 800 };
+
+test("a list's places number the pins only against the rows they were asked for beside", () => {
+  const area = [[1, "b", "B", 40.7, -74]];
+  const city = "FoodNYC|top|365|||";
+  // The same ask: the area's places, numbered within the area as its rows are.
+  assert.equal(matchingPool(area, false, `${city}|-74,40.6,-73.9,40.8|0`, `${city}|-74,40.6,-73.9,40.8|0`), area);
+  // The reader panned: the rows answer the new area before its places do, or
+  // the other way round. Neither numbers the other; the rows are pinned.
+  assert.equal(matchingPool(area, false, `${city}|-74,40.6,-73.9,40.8|0`, `${city}|-74.1,40.6,-74,40.8|0`), null);
+  assert.equal(matchingPool(area, false, `${city}|-74,40.6,-73.9,40.8|0`, `${city}||0`), null, "an area's places never number the whole city's rows");
+  // No rows, a failed ask, or nothing yet: no places.
+  assert.equal(matchingPool(area, false, `${city}||0`, null), null);
+  assert.equal(matchingPool(area, true, `${city}||0`, `${city}||0`), null);
+  assert.equal(matchingPool(null, false, `${city}||0`, `${city}||0`), null);
+});
 const at = (x: number, y: number): Spot => ({ x, y });
 
 test("the open part of the map is all of it but what a panel covers", () => {

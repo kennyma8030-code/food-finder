@@ -7,6 +7,8 @@ import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { openBox, pinBudget, pinRoom } from "../lib/pins";
 import type { Theme } from "../lib/theme";
+import type { Edges } from "../lib/layout";
+import { ZONE_SETTLE_MS, moveWatch, visibleRect, type MapLook } from "../lib/zone";
 import { fontRequest, mapStyle } from "./style";
 import "./map.css";
 
@@ -51,19 +53,16 @@ export interface MapTarget {
   /** [[west, south], [east, north]] to fit instead of a centre. */
   bounds?: [[number, number], [number, number]];
   maxZoom?: number;
-}
-
-export interface MapPadding {
-  top: number;
-  right: number;
-  bottom: number;
-  left: number;
+  /** Stay exactly where the camera is, not even easing the padding: the
+   *  camera is the reader's (lib/zone.ts listCamera), and any camera call
+   *  would end a gesture they have under way. */
+  still?: boolean;
 }
 
 interface Props {
   target: MapTarget;
   /** The part of the map covered by the panel, so nothing is centred under it. */
-  padding: MapPadding;
+  padding: Edges;
   pins: MapPin[];
   /** Whether `pins` are more than the map can hold, best first: a list's
    *  places. The map then draws the ones the view has room for, the best of
@@ -82,6 +81,15 @@ interface Props {
   /** Night or day. The map reads its colours off the page (map/style.ts),
    *  so this only says when to read them again. */
   theme: Theme;
+  /** What the panels cover of the map, from each edge: left out of the
+   *  area a look reports, since nobody can see it. */
+  cover: Edges;
+  /** Called once a move the reader made has settled, and when what can be
+   *  seen changes under a still camera (the cover, the window), with where
+   *  the map is (lib/zone.ts). Absent while the reader's moves should not
+   *  narrow the list: on the landing page, under a search, beside an open
+   *  restaurant. */
+  onLook?: (look: MapLook) => void;
   onHot: (key: string | null) => void;
   onPick: (key: string) => void;
 }
@@ -155,7 +163,16 @@ const light = (markers: Map<string, Drawn>, hot: string | null, selected: string
   for (const [key, d] of markers) d.el.classList.toggle("on", key === hot || key === selected);
 };
 
-export default function MapView({ target, padding, pins, thin, extra, dots, hot, selected, live, theme, onHot, onPick }: Props) {
+/** Whether the camera is already at `center` and `zoom`, so going there would
+ *  be an animation of nothing. A zone's camera is where the reader left the
+ *  map (App.tsx), and flying to it then would fight a gesture they had just
+ *  begun. */
+function already(m: MapLibre, center: [number, number], zoom: number): boolean {
+  const here = m.getCenter();
+  return Math.abs(here.lng - center[0]) < 1e-7 && Math.abs(here.lat - center[1]) < 1e-7 && Math.abs(m.getZoom() - zoom) < 1e-4;
+}
+
+export default function MapView({ target, padding, pins, thin, extra, dots, hot, selected, live, theme, cover, onLook, onHot, onPick }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibre | null>(null);
   const drawn = useRef(new Map<string, Drawn>());
@@ -208,6 +225,14 @@ export default function MapView({ target, padding, pins, thin, extra, dots, hot,
     for (const [p, small] of show) drawPin(m, markers, handlers, p, small);
     light(markers, now.hot, now.selected);
   }, []);
+  // The latest cover and onLook, read when a look is reported rather than
+  // when the listeners were added; whose moves are whose (lib/zone.ts); and
+  // the look waiting to be reported after the view changed under a still
+  // camera.
+  const looking = useRef({ cover, onLook });
+  looking.current = { cover, onLook };
+  const watching = useRef<ReturnType<typeof moveWatch> | null>(null);
+  const reframing = useRef<() => void>(() => {});
 
   useEffect(() => {
     if (!box.current) return;
@@ -232,19 +257,70 @@ export default function MapView({ target, padding, pins, thin, extra, dots, hot,
     m.keyboard.disableRotation();
     m.addControl(new NavigationControl({ showCompass: false }), "bottom-right");
     map.current = m;
-    // A list's pins are chosen for the view, so they are chosen again as it
-    // changes: a few times a second while the map moves, and when it stops.
+
+    // Where the map is. Only the area no panel covers is reported: north
+    // stays up, so its top left and bottom right corners are the box.
+    const report = (reader: boolean) => {
+      const { cover, onLook } = looking.current;
+      if (!onLook) return;
+      const el = m.getContainer();
+      const r = visibleRect(el.clientWidth, el.clientHeight, cover);
+      const nw = r && m.unproject([r.x0, r.y0]);
+      const se = r && m.unproject([r.x1, r.y1]);
+      const c = m.getCenter();
+      onLook({
+        zoom: m.getZoom(), center: [c.lng, c.lat], reader,
+        box: nw && se ? { west: nw.lng, south: se.lat, east: se.lng, north: nw.lat } : null,
+      });
+    };
+    const watch = moveWatch(() => report(true));
+    watching.current = watch;
+    const person = (e: { originalEvent?: unknown }) => e.originalEvent != null;
+    // One set of move handlers for both jobs. Whose move it is goes to the
+    // watch first. Then a list's pins, chosen for the view, are chosen again
+    // as it changes: a few times a second while the map moves, and when it
+    // stops. Choosing them only puts markers up and takes them down; it never
+    // calls the camera, so it can neither count as a gesture nor end one.
     let last = 0;
-    m.on("move", () => {
+    m.on("movestart", (e) => watch.start(person(e)));
+    m.on("move", (e) => {
+      watch.move(person(e));
       if (!asked.current.thin || performance.now() - last < MOVE_MS) return;
       last = performance.now();
       lay();
     });
-    m.on("moveend", () => {
+    m.on("moveend", (e) => {
+      watch.end(person(e));
       if (asked.current.thin) lay();
     });
+    // What can be seen changes under a still camera when the window is
+    // resized or the panels cover more or less of the map: reported once it
+    // has stopped changing, so an area in force follows what is visible.
+    let frameTimer: ReturnType<typeof setTimeout> | undefined;
+    reframing.current = () => {
+      clearTimeout(frameTimer);
+      frameTimer = setTimeout(() => report(false), ZONE_SETTLE_MS);
+    };
+    m.on("resize", () => reframing.current());
+    // The reader's hand on the map itself, for the moves MapLibre does not
+    // credit to them (lib/zone.ts moveWatch). A press on a pin, or on one of
+    // an open place's small pins, is left out: it opens a restaurant, or does
+    // nothing, and a flight that follows is the app's. The wheel over a pin
+    // still zooms the map, so it counts wherever it is.
+    const surface = m.getCanvasContainer();
+    const touch = (e: Event) => {
+      if (e.type === "wheel" || !(e.target instanceof Element && e.target.closest(".pin, .pin-minor"))) watch.input();
+    };
+    const kinds = ["wheel", "pointerdown", "touchstart"] as const;
+    kinds.forEach((k) => surface.addEventListener(k, touch, { passive: true, capture: true }));
+
     const markers = drawn.current;
     return () => {
+      kinds.forEach((k) => surface.removeEventListener(k, touch, { capture: true }));
+      clearTimeout(frameTimer);
+      reframing.current = () => {};
+      watching.current = null;
+      watch.stop();
       m.remove();
       map.current = null;
       markers.clear();
@@ -272,6 +348,12 @@ export default function MapView({ target, padding, pins, thin, extra, dots, hot,
     if (!m || moved.current === target.id) return;
     const start = moved.current === null;
     moved.current = target.id;
+    if (target.still) return;
+    // Already there (a zone's camera is where the reader left the map): not
+    // even a jump, since any camera call ends a gesture under way.
+    if (!target.bounds && target.center && !start && already(m, target.center, target.zoom ?? m.getZoom())) return;
+    // Whatever follows is the app's move, not the reader's (lib/zone.ts).
+    watching.current?.app();
     if (target.bounds) {
       // fitBounds takes the padding off the map's size, but a map that already
       // carries padding (set when it last moved) has had it taken off once
@@ -301,6 +383,10 @@ export default function MapView({ target, padding, pins, thin, extra, dots, hot,
     if (start) m.jumpTo(to);
     else m.flyTo({ ...to, duration: far ? FAR_MS : NEAR_MS, curve: far ? 1.3 : 1.1 });
   }, [target, padding]);
+
+  // The panels covering more or less of the map (the phone's sheet folding,
+  // a resize) changes what can be seen without moving the camera.
+  useEffect(() => reframing.current(), [cover]);
 
   // The open place is always drawn whole and the padding is where the
   // panels are, so either changing is a new choice of pins, like new pins.

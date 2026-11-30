@@ -27,6 +27,15 @@ const MAP_ROOM = 360;     // what a wide window keeps for the map before the com
 const MAP_MIN = 200;      // what the wide restaurant leaves the map before it narrows
 const AIR = 32;           // between the last panel and anything the map centres
 
+/** Pixels in from each edge of the map: its padding (map/MapView.tsx), or
+ *  what the panels cover of it (mapCover). */
+export interface Edges {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
 /** list: only the list. preview: a hovered row's preview beside it.
  *  open: a restaurant is open, on its own. comments: its comments are open too. */
 export type CityState = "list" | "preview" | "open" | "comments";
@@ -71,6 +80,22 @@ export function cityLayout(width: number, state: CityState): CityLayout {
 export function mapSides(width: number, layout: CityLayout): { left: number; right: number } {
   const left = layout.covered + AIR;
   return { left, right: width - left - 64 >= 160 ? 64 : 24 };
+}
+
+/** On a phone the list is a sheet over the bottom of the map: this share of
+ *  the height, or this many pixels folded down to see the map, 8px clear of
+ *  the bottom edge (City.css). */
+export const SHEET = 0.62;
+export const SHEET_PEEK = 132;
+const SHEET_EDGE = 8;
+
+/** What the list's panel covers of the map, from each edge: the part a
+ *  reader cannot see, which the list's map area leaves out (lib/zone.ts).
+ *  On a wide screen the list as it stands with nothing open beside it, as
+ *  the map's own padding is (mapSides); a preview comes and goes. */
+export function mapCover(width: number, height: number, peek: boolean): Edges {
+  if (width <= PHONE) return { top: 0, right: 0, bottom: (peek ? SHEET_PEEK : Math.round(height * SHEET)) + SHEET_EDGE, left: 0 };
+  return { top: 0, right: 0, bottom: 0, left: cityLayout(width, "list").covered };
 }
 
 /** Where a preview's top goes: level with the row it belongs to, so the

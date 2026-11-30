@@ -95,6 +95,7 @@ class AppCase(unittest.TestCase):
         # by an earlier case would answer with the earlier rows. Here rather
         # than in setUp, which subclasses override without calling super().
         queries.LEDGER_CACHE.clear()
+        queries.BOARD_ORDER.clear()
         return super().run(result)
 
     def tearDown(self):
