@@ -135,14 +135,38 @@ export function pinRoom(spots: Spot[], box: Box, most: number, keep = -1): { who
   return { whole, small };
 }
 
-/** A list's places for the map (the pins endpoints), shown only when they
- *  answer the same ask as the rows on screen: `asked` is the key the places
- *  were fetched for and `rows` the key of the rows shown. While the next
- *  list loads both are still the last one's, so the map keeps its pins
- *  between two sorts; but places of another map area or sort never number
- *  pins against rows they do not match, since an area's positions are
- *  counted within it (app/routers/ledger.py). Null, and the map pins the
- *  rows read so far, until the two agree. */
-export function matchingPool<T>(places: T | null, failed: boolean, asked: string | null, rows: string | null): T | null {
-  return places !== null && !failed && rows !== null && asked === rows ? places : null;
+export interface PoolState<T> {
+  /** The places the pins endpoint last gave, or null. */
+  places: T | null;
+  failed: boolean;
+  /** Another answer is on its way. */
+  loading: boolean;
+  /** The list (its request key) the places answer. */
+  asked: string | null;
+  /** The list the rows on screen answer, or null with none on screen. */
+  rows: string | null;
+  /** The list asked for now. */
+  current: string | null;
+  city: string;
+}
+
+/**
+ * Which of a list's places (the pins endpoints) the map draws, and whether
+ * their positions may number the pins against the rows beside them.
+ *
+ * Numbered only when the places answer the same list as the rows on screen:
+ * an area's positions are counted within it (app/routers/ledger.py), so the
+ * places of another area or sort would put the wrong numbers on the pins.
+ * Otherwise the places are still drawn, unnumbered, while they are the
+ * newest there are for this city: while the next list's are on their way,
+ * or when they are the current list's and its rows are what is late. So a
+ * pan, a sort or a filter never empties the map down to a page's worth of
+ * pins and fills it again. Null after a failure, or for another city: the
+ * map then pins the rows read so far.
+ */
+export function poolToDraw<T>(s: PoolState<T>): { pool: T | null; numbered: boolean } {
+  if (s.places === null || s.failed || s.asked === null) return { pool: null, numbered: false };
+  if (s.asked === s.rows) return { pool: s.places, numbered: true };
+  const newest = s.asked.startsWith(`${s.city}|`) && (s.loading || s.asked === s.current);
+  return { pool: newest ? s.places : null, numbered: false };
 }

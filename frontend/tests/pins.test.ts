@@ -1,23 +1,40 @@
 // Run with: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { matchingPool, openBox, pinBudget, pinRoom, type Box, type Spot } from "../src/lib/pins.ts";
+import { openBox, pinBudget, pinRoom, poolToDraw, type Box, type PoolState, type Spot } from "../src/lib/pins.ts";
 
 const WINDOW: Box = { left: 0, top: 0, right: 1000, bottom: 800 };
 
+const AREA = [[1, "b", "B", 40.7, -74]];
+const LIST = "FoodNYC|top|365|||";
+const HERE = `${LIST}|-74,40.6,-73.9,40.8|0`;
+const THERE = `${LIST}|-74.1,40.6,-74,40.8|0`;
+const pool = (s: Partial<PoolState<typeof AREA>>) =>
+  poolToDraw({ places: AREA, failed: false, loading: false, asked: HERE, rows: HERE, current: HERE, city: "FoodNYC", ...s });
+
 test("a list's places number the pins only against the rows they were asked for beside", () => {
-  const area = [[1, "b", "B", 40.7, -74]];
-  const city = "FoodNYC|top|365|||";
   // The same ask: the area's places, numbered within the area as its rows are.
-  assert.equal(matchingPool(area, false, `${city}|-74,40.6,-73.9,40.8|0`, `${city}|-74,40.6,-73.9,40.8|0`), area);
-  // The reader panned: the rows answer the new area before its places do, or
-  // the other way round. Neither numbers the other; the rows are pinned.
-  assert.equal(matchingPool(area, false, `${city}|-74,40.6,-73.9,40.8|0`, `${city}|-74.1,40.6,-74,40.8|0`), null);
-  assert.equal(matchingPool(area, false, `${city}|-74,40.6,-73.9,40.8|0`, `${city}||0`), null, "an area's places never number the whole city's rows");
-  // No rows, a failed ask, or nothing yet: no places.
-  assert.equal(matchingPool(area, false, `${city}||0`, null), null);
-  assert.equal(matchingPool(area, true, `${city}||0`, `${city}||0`), null);
-  assert.equal(matchingPool(null, false, `${city}||0`, `${city}||0`), null);
+  assert.deepEqual(pool({}), { pool: AREA, numbered: true });
+  // An area's places never number the whole city's rows, nor another area's.
+  assert.equal(pool({ rows: `${LIST}||0`, current: `${LIST}||0`, loading: true }).numbered, false);
+  assert.equal(pool({ rows: THERE, current: THERE, loading: true }).numbered, false);
+});
+
+test("a pan, sort or filter keeps the last places on the map until the next ones land", () => {
+  // The rows of the new area came first; its places are on their way: the
+  // last area's places stay drawn, unnumbered, instead of a page of pins.
+  assert.deepEqual(pool({ rows: THERE, current: THERE, loading: true }), { pool: AREA, numbered: false });
+  // The new places came first and the rows are late: drawn, unnumbered.
+  assert.deepEqual(pool({ asked: THERE, rows: HERE, current: THERE }), { pool: AREA, numbered: false });
+  // Both still the last list's while the next loads: numbered against each other.
+  assert.deepEqual(pool({ current: THERE, loading: true }), { pool: AREA, numbered: true });
+});
+
+test("a failed ask, another city's places, or places nothing is coming to replace are not drawn", () => {
+  assert.equal(pool({ failed: true }).pool, null);
+  assert.equal(pool({ places: null }).pool, null);
+  assert.equal(pool({ asked: "FoodLosAngeles|top|365|||||0", rows: THERE, current: THERE, loading: true }).pool, null);
+  assert.equal(pool({ rows: THERE, current: THERE, loading: false }).pool, null, "the old list's, with no new answer coming");
 });
 const at = (x: number, y: number): Spot => ({ x, y });
 

@@ -154,16 +154,17 @@ def ledger(
 # needs places from far below the list's first page; past this a place has a
 # few mentions, and the answer (about 60 bytes a pin) stops being small.
 PIN_POOL = 3000
-# The lists change when the scoring views refresh; a minute in the browser
-# is the ledger's own cache (queries.LEDGER_CACHE_TTL), and keeps a filter
-# switched off and on again from asking twice.
-_PIN_HEADERS = {"Cache-Control": "private, max-age=60"}
 
 
 def _pins(sub, placed):
     """queries.ledger_top or board_top rows as the compact rows the map
     reads: [position, key, name, lat, lng], for the places with coordinates
-    (app/geo.py), pinned where a ledger row is."""
+    (app/geo.py), pinned where a ledger row is.
+
+    Cached by the browser no more than the rows are (they say nothing, so
+    not at all): the map numbers the pins against the rows it was given with
+    them, and pins kept from a minute ago would pair a fresh list with a
+    stale order, a retry included."""
     rows = []
     for position, r in placed:
         places = geo.locations(sub, r["entity_key"])
@@ -171,7 +172,7 @@ def _pins(sub, placed):
             rows.append([position, r["entity_key"],
                          display_name(r["official_name"], r["entity_key"]),
                          places[0]["lat"], places[0]["lng"]])
-    return JSONResponse(rows, headers=_PIN_HEADERS)
+    return JSONResponse(rows)
 
 
 @router.get("/api/ledger/pins", summary="Where a ledger list's places are")

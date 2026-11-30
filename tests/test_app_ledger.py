@@ -90,7 +90,10 @@ class LedgerEcho(AppCase):
             got = self.client.get(f"/api/ledger/pins?{url}")
             self.assertEqual(got.json(), [[n + 1, i["entity_key"], i["name"], 40.7 + n / 100, -74.0]
                                           for n, i in enumerate(items) if i["entity_key"] != lost])
-            self.assertIn("max-age", got.headers["cache-control"])
+            # Cached no longer than the rows they are numbered against, which say nothing.
+            rows = self.client.get(f"/api/ledger?{url}")
+            self.assertEqual(got.headers.get("cache-control"), rows.headers.get("cache-control"))
+            self.assertIsNone(got.headers.get("cache-control"))
             with mock.patch.object(ledger, "PIN_POOL", 1):
                 self.assertEqual([p[1] for p in self.client.get(f"/api/ledger/pins?{url}").json()],
                                  [items[0]["entity_key"]])

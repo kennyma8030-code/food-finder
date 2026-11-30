@@ -215,6 +215,9 @@ export default function App() {
         : []))
       : ranking.pool
         ? ranking.pool.map(([rank, k, name, lat, lng]) => {
+          // A pool held over from the last list (or ahead of its rows) keeps
+          // the map full but says no number: its positions are another list's.
+          if (!ranking.poolNumbered) return { key: k, rank, name, lat, lng, label: name };
           const row = ranking.items[places.get(k) ?? -1];
           return { key: k, rank, name, lat, lng, label: row ? said(row, rank) : `${rank}. ${name}` };
         })
@@ -228,7 +231,7 @@ export default function App() {
       out.push({ key: item.entity_key, rank: null, name: item.name, lat: item.location.lat, lng: item.location.lng, label: item.name });
     }
     return out;
-  }, [inCity, previewBoard, previewTop.current, previewTop.data, searching, hits, ranking.pool, ranking.items, places, route.sort, item]);
+  }, [inCity, previewBoard, previewTop.current, previewTop.data, searching, hits, ranking.pool, ranking.poolNumbered, ranking.items, places, route.sort, item]);
 
   const dots = useMemo(
     () => (key && detail.data?.locations && detail.data.locations.length > 1 ? detail.data.locations.slice(1) : NO_DOTS),

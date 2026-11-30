@@ -224,7 +224,9 @@ export const api = {
     p.delete("limit");
     // Kept to the map area the list is, numbered within it (ledgerPath).
     if (bbox) p.set("bbox", bbox);
-    return get<PinRow[]>(`/api/ledger/pins?${p}`, signal);
+    // A 503 here is the API's "busy, try again" (a ranking it waited too
+    // long for), said as calmly as the boards' (useRanking asks again).
+    return calmly(get<PinRow[]>(`/api/ledger/pins?${p}`, signal));
   },
   /** The same for a rating board. */
   boardPins: (board: BoardId, cuisine: string, borough: string, signal?: AbortSignal, bbox = "") => {

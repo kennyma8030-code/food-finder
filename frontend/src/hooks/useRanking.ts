@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, boardsPath, forgetPage, ledgerParams, ledgerPath, peekPage } from "../api/client";
 import type { BoardResponse, LedgerItem, LedgerResponse, PinRow, RatingLines, WindowDays } from "../api/types";
 import { NO_TAIL, RANKING_PAGE, hasMore, sharesFirstPage, withPage, type Tail } from "../lib/paging";
-import { matchingPool } from "../lib/pins";
+import { poolToDraw } from "../lib/pins";
 import { sortOf } from "../lib/sorts";
 import { DEFAULT_SORT, ledgerFilters, type Route } from "../state/route";
 import { useFetch } from "./useFetch";
@@ -37,6 +37,11 @@ export interface Ranking extends Ranked {
    *  map to pin. Null until it answers, and if it does not: the map then
    *  pins the loaded rows. */
   pool: PinRow[] | null;
+  /** Whether the pool answers the same list as the rows on screen, so its
+   *  positions are the rows' numbers. False while the pool held on screen
+   *  is the last list's, or the new one's ahead of its rows: drawn, but not
+   *  numbered against rows it does not match. */
+  poolNumbered: boolean;
   /** Whether the list goes on past the rows loaded so far. */
   hasMore: boolean;
   loadingMore: boolean;
@@ -46,7 +51,13 @@ export interface Ranking extends Ranked {
   loadMore: () => void;
 }
 
-const NONE: Ranked = { items: [], total: 0, lines: null, areaRows: false };
+// A failed pins request is asked again by itself this many times, this long
+// after it failed: longer than the API waits behind another request's
+// ranking (queries.LEDGER_CACHE_WAIT), so that ranking is cached by then.
+const PIN_RETRIES = 1;
+const PIN_RETRY_MS = 5000;
+
+const NONE: Ranked ={ items: [], total: 0, lines: null, areaRows: false };
 
 // The rows after the first page, for the query named by `key`.
 interface More {
@@ -136,8 +147,19 @@ export function useRanking(route: Route, enabled: boolean, bbox = ""): Ranking {
   // page is fifty rows of a list of thousands, and pins for those alone lie
   // in a heap on the best-known streets and leave the rest of the map bare.
   // Kept to the same map area, so its positions are the area's rows' numbers.
-  const placed = useFetch<PinRow[]>(key, (signal) =>
+  // Asked again with the list (a new key, or the rows' retry), and once more
+  // by itself after a failure: the API answers 503 to a request that waited
+  // too long behind another's ranking of the same list, which by the second
+  // ask is usually cached, and the map should not stay on a page of pins.
+  const [pinTry, setPinTry] = useState<{ key: string | null; n: number }>({ key: null, n: 0 });
+  const tries = pinTry.key === key ? pinTry.n : 0;
+  const placed = useFetch<PinRow[]>(key && `${key}#${tries}`, (signal) =>
     (sort.board ? api.boardPins(sort.board, route.cuisine, route.borough, signal, bbox) : api.ledgerPins(filters, signal, bbox)));
+  useEffect(() => {
+    if (!placed.error || !key || tries >= PIN_RETRIES) return;
+    const t = setTimeout(() => setPinTry({ key, n: tries + 1 }), PIN_RETRY_MS);
+    return () => clearTimeout(t);
+  }, [placed.error, key, tries]);
 
   // ---- The pages after the first. They belong to one key: a new sort or
   // filter drops them, and an answer for the old one is thrown away, because
@@ -186,12 +208,16 @@ export function useRanking(route: Route, enabled: boolean, bbox = ""): Ranking {
     forget.current();
     setAttempt((n) => n + 1);
   }, []);
-  // Only the places that answer the same ask as the rows on screen
-  // (lib/pins.ts matchingPool); until they do the map pins the loaded rows.
-  const pool = matchingPool(placed.data, placed.error !== null, placed.dataKey, shown === NONE ? null : state.dataKey);
+  // The places to pin, and whether their positions number the pins against
+  // the rows on screen (lib/pins.ts poolToDraw).
+  const asked = placed.dataKey ? placed.dataKey.slice(0, placed.dataKey.lastIndexOf("#")) : null;
+  const { pool, numbered: poolNumbered } = poolToDraw({
+    places: placed.data, failed: placed.error !== null, loading: placed.loading, asked,
+    rows: shown === NONE ? null : state.dataKey, current: key, city: route.city,
+  });
 
   return {
-    items, total: tail.total ?? shown.total, lines: shown.lines, lead: shown.items, pool, areaRows: shown.areaRows, list,
+    items, total: tail.total ?? shown.total, lines: shown.lines, lead: shown.items, pool, poolNumbered, areaRows: shown.areaRows, list,
     window, current: state.current, loading: state.loading, error: state.error, retry,
     hasMore: further, loadingMore, moreError: more.key === key ? more.error : null, loadMore,
   };
