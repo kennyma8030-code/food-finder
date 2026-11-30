@@ -91,6 +91,8 @@ test("the map frames the body of a list, not its outliers", () => {
   const many = Array.from({ length: 20 }, (_, i) => ({ lat: 40.7 + i * 0.005, lng: -74 + i * 0.002 }));
   const [[west, south]] = pinBounds([...many, { lat: 40.5, lng: -74.25 }])!;
   assert.ok(south >= 40.7 && west >= -74);
+  // A search's answer is framed whole: the far one is in it.
+  assert.deepEqual(pinBounds([...many, { lat: 40.5, lng: -74.25 }], true)![0], [-74.25, 40.5]);
 });
 
 test("an unknown city opens on the continent, not on another city", () => {

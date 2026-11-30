@@ -940,7 +940,8 @@ def window_counts_sql(where, algo="v1", topic=None, group=False):
 # with the clock -- to a minute.
 LEDGER_CACHE_TTL = 60.0
 # How many rankings one worker keeps. Only lists someone has scrolled past
-# their first page are cached (ledger_page). An entry is (key, current,
+# their first page, or opened beside the map (ledger_top), are cached. An
+# entry is (key, current,
 # previous, people) per ranked place, about 140 bytes each: a filtered list
 # is a few hundred places, the largest (r/FoodNYC over a year, unfiltered)
 # ~23,000, 3.3 MB. So one worker holds at most ~53 MB of them, and the two
@@ -983,7 +984,7 @@ def ledger_page(conn, sub, category, window, cuisine, borough, needs, flaws, lim
     if ranked is None and offset == 0:
         return ledger_first_page(conn, *args, fetch_all=fetch_all, limit=limit)
     if ranked is None:
-        ranked = LEDGER_CACHE.get(key, lambda: ledger_ranking(conn, *args, fetch_all=fetch_all))
+        ranked = _ledger_ranked(conn, key, args, fetch_all)
     # A place in a cached ranking can have left the board since (a refresh
     # that only re-resolved names merged it away). The client takes a short
     # page for the end of the list, so a page is topped up from the places
@@ -994,6 +995,33 @@ def ledger_page(conn, sub, category, window, cuisine, borough, needs, flaws, lim
         rows += _ledger_rows(conn, sub, chunk, algo, fetch_all)
         start += len(chunk)
     return rows, len(ranked)
+
+
+def _ledger_ranked(conn, key, args, fetch_all):
+    """The whole ranking for ledger_page's `key` and `args`, from the cache
+    or ranked now and kept there."""
+    return LEDGER_CACHE.get(key, lambda: ledger_ranking(conn, *args, fetch_all=fetch_all))
+
+
+def ledger_top(conn, sub, category, window, cuisine, borough, needs, flaws, limit,
+               fetch_all, fetch_value, algo="v1", topic=None):
+    """The first `limit` places of one list as (position, row) pairs, each
+    row its entity_key and official_name: what the map needs to pin them,
+    with none of the counts a page carries. Cut from the same cached ranking
+    as the list's pages (ledger_page), so the pins and the rows are one
+    order. A place that has left the board since keeps its position empty."""
+    args = (sub, category, window, cuisine, borough, tuple(sorted(needs)), tuple(sorted(flaws)),
+            algo, topic)
+    ranked = _ledger_ranked(conn, (facets_version(conn, fetch_value),) + args, args, fetch_all)
+    keys = [r[0] for r in ranked[:limit]]
+    if not keys:
+        return []
+    found = {r["entity_key"]: r for r in fetch_all(conn, f"""
+        select l.entity_key, l.official_name
+        from {BOARDS[algo]} l
+        where l.subreddit = %(sub)s and l.entity_key = any(%(keys)s)
+    """, {"sub": sub, "keys": keys})}
+    return [(n, found[k]) for n, k in enumerate(keys, 1) if k in found]
 
 
 def _ledger_rows(conn, sub, ranked, algo, fetch_all):
@@ -1345,26 +1373,11 @@ CATEGORY_BOARD = ("cr.rankable",
 assert set(RATING_BOARDS) == set(OVERALL_BOARDS), "RATING_BOARDS out of step with OverallBoard"
 
 
-def board_items(conn, sub, board, window, cuisine, borough, limit, offset, fetch_all, fetch_value,
-                rated=False):
-    """One page of a rating board in the row shape ledger_page returns, and
-    the number of places the board holds (right even for a page past the
-    end). The rating itself is added per page by ratings_for, like any
-    ledger row's.
-
-    Chains and closed places are left out, as on the ledger. The rating is
-    over rating_params.window_days whatever `window` is; `window` only sets
-    the mention counts (current, previous) shown beside it. `rated` keeps
-    only places with enough opinions to show a percentage, for a reader of
-    Highest rated who shows nothing else (the landing page's three): the
-    board itself holds thinner places, and one of those can sit above every
-    rated place of a small city. They are counted
-    for the page alone, after ranking, so a board costs one pass over a few
-    thousand cached rows and one over the page's mentions. Raises one of
-    RATING_MISSING when the rating views are missing or stale; the route
-    turns that into a 503.
-    """
-    params = {"sub": sub, "window": window, "limit": limit, "offset": offset}
+def _board_source(sub, board, cuisine, borough, rated=False):
+    """What a rating board holds and how it is ordered, as (the FROM and
+    WHERE, the ORDER BY, their params): one text for the board's pages and
+    its pins, so the two cannot list different places."""
+    params = {"sub": sub}
     if board in OVERALL_BOARDS:
         where_sql, order_sql = RATING_BOARDS[board]
         if rated:
@@ -1389,7 +1402,46 @@ def board_items(conn, sub, board, window, cuisine, borough, limit, offset, fetch
     if borough:
         filters.append("%(borough)s = any(l.boroughs)")
         params["borough"] = borough
-    base = f"{source} where {' and '.join(filters)}"
+    return f"{source} where {' and '.join(filters)}", order_sql, params
+
+
+def board_top(conn, sub, board, cuisine, borough, limit, fetch_all):
+    """The first `limit` places of a rating board as (position, row) pairs,
+    each row its entity_key and official_name, in the board's order: what
+    the map needs to pin them (ledger_top is the ledger's). Raises one of
+    RATING_MISSING as board_items does."""
+    base, order_sql, params = _board_source(sub, board, cuisine, borough)
+    params["limit"] = limit
+    rows = fetch_all(conn, f"""
+        select l.entity_key, l.official_name
+        {base}
+        order by {order_sql}, l.entity_key
+        limit %(limit)s
+    """, params)
+    return list(enumerate(rows, 1))
+
+
+def board_items(conn, sub, board, window, cuisine, borough, limit, offset, fetch_all, fetch_value,
+                rated=False):
+    """One page of a rating board in the row shape ledger_page returns, and
+    the number of places the board holds (right even for a page past the
+    end). The rating itself is added per page by ratings_for, like any
+    ledger row's.
+
+    Chains and closed places are left out, as on the ledger. The rating is
+    over rating_params.window_days whatever `window` is; `window` only sets
+    the mention counts (current, previous) shown beside it. `rated` keeps
+    only places with enough opinions to show a percentage, for a reader of
+    Highest rated who shows nothing else (the landing page's three): the
+    board itself holds thinner places, and one of those can sit above every
+    rated place of a small city. They are counted
+    for the page alone, after ranking, so a board costs one pass over a few
+    thousand cached rows and one over the page's mentions. Raises one of
+    RATING_MISSING when the rating views are missing or stale; the route
+    turns that into a 503.
+    """
+    base, order_sql, params = _board_source(sub, board, cuisine, borough, rated)
+    params.update(window=window, limit=limit, offset=offset)
 
     total = fetch_value(conn, f"select count(*) {base}", params, default=0)
     rows = fetch_all(conn, f"""

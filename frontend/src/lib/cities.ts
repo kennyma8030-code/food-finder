@@ -62,10 +62,11 @@ export function cityLineup(boards: { subreddit: string; name: string }[]): Lineu
  *  null when there are too few to frame. The outermost twentieth on each
  *  side is left outside it once there are enough pins to spare them: one
  *  place on Staten Island should not shrink Manhattan to a thumbnail. Those
- *  pins are still on the map, a drag away. */
-export function pinBounds(points: { lat: number; lng: number }[]): [[number, number], [number, number]] | null {
+ *  pins are still on the map, a drag away. `whole` leaves none out: a
+ *  search's answer is a handful of places, each of them asked for. */
+export function pinBounds(points: { lat: number; lng: number }[], whole = false): [[number, number], [number, number]] | null {
   if (points.length < 2) return null;
-  const trim = points.length >= 10 ? Math.floor(points.length * 0.05) : 0;
+  const trim = !whole && points.length >= 10 ? Math.floor(points.length * 0.05) : 0;
   const span = (values: number[]): [number, number] => {
     const sorted = [...values].sort((a, b) => a - b);
     return [sorted[trim], sorted[sorted.length - 1 - trim]];

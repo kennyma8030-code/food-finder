@@ -4,9 +4,11 @@
 /** Rows asked for at a time: about four screens of the list. */
 export const RANKING_PAGE = 50;
 
-/** The most rows the map draws pins for. Each pin is an element the map
- *  moves on every frame, and a list can run past ten thousand rows. */
-export const PIN_LIMIT = 500;
+/** How far down a list the map's pins reach: as far as the API hands their
+ *  places over (PIN_POOL, app/routers/ledger.py). A list can run past ten
+ *  thousand rows, and the map draws only the ones its view has room for
+ *  (lib/pins.ts). */
+export const PIN_LIMIT = 3000;
 
 /** The rows after the first page, and how far the server has been read. */
 export interface Tail<T> {

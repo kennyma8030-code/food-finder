@@ -3,6 +3,7 @@ import type { Facets, LedgerItem, Need, WindowDays } from "../../api/types";
 import { BRAND } from "../../brand";
 import type { RowHover } from "../../hooks/useHoverPreview";
 import type { Ranking } from "../../hooks/useRanking";
+import type { SearchState } from "../../hooks/useSearch";
 import { PIN_LIMIT, RANKING_PAGE } from "../../lib/paging";
 import { SORTS, rowMetric, sortOf } from "../../lib/sorts";
 import { areaWords } from "../../state/city";
@@ -20,6 +21,8 @@ interface Props {
   scope: Scope;
   facets: Facets | null;
   ranking: Ranking;
+  /** The answer to route.q, which takes the ranking's place while there is one. */
+  search: SearchState;
   hot: string | null;
   onHot: (key: string | null) => void;
   onOpen: (key: string) => void;
@@ -42,7 +45,7 @@ const daysPhrase = (days: number) => (days === 365 ? "12 months" : days % 30 ===
  * rows. The rows are the map's pins: both are drawn from the same rows, in
  * the same order. Beside an open restaurant only the names are left.
  */
-export function Leaderboard({ route, go, scope, facets, ranking, hot, onHot, onOpen, selected, hover, theme, onTheme }: Props) {
+export function Leaderboard({ route, go, scope, facets, ranking, search, hot, onHot, onOpen, selected, hover, theme, onTheme }: Props) {
   const compact = selected !== null;
   const [menu, setMenu] = useState<MenuId | null>(null);
   const filters = useRef<HTMLDivElement>(null);
@@ -76,7 +79,7 @@ export function Leaderboard({ route, go, scope, facets, ranking, hot, onHot, onO
   // What the foot of the list has to say. With nothing to say there is no
   // foot: a short list ends at its last row, not at an empty padded line.
   const ended = !hasMore && !moreError && items.length > RANKING_PAGE;
-  const pinNote = items.length > PIN_LIMIT ? ` The map shows the first ${PIN_LIMIT.toLocaleString()}.` : "";
+  const pinNote = items.length > PIN_LIMIT ? ` The map's pins are of the first ${PIN_LIMIT.toLocaleString()}.` : "";
   const foot = current && items.length > 0 && !compact && (moreError !== null || hasMore || ended || pinNote !== "");
 
   // The list has no end but its last place: the next page is asked for as
@@ -232,7 +235,7 @@ export function Leaderboard({ route, go, scope, facets, ranking, hot, onHot, onO
         // search (App.tsx), so the strip of names is the search's own answer,
         // never rows of a list nobody asked for.
         <SearchResults
-          query={route.q} city={route.city} dev={route.dev} compact={compact}
+          query={route.q} search={search} compact={compact}
           hot={hot} onHot={onHot} selected={selected} hover={hover} onOpen={onOpen} onClose={() => go({ q: "" })}
         />
       ) : error ? (

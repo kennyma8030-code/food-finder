@@ -5,7 +5,9 @@ from unittest import mock
 
 from apptest import AppCase
 
-from app import queries
+import subreddits
+from app import geo, queries
+from app.routers import ledger
 
 
 class LedgerEcho(AppCase):
@@ -71,3 +73,36 @@ class LedgerEcho(AppCase):
         whole =self.client.get("/api/ledger?category=top&window=7").json()
         self.assertEqual(second["items"], whole["items"][1:2])
         self.assertEqual(second["total"], whole["total"])
+
+    def test_the_map_is_given_the_lists_places_in_the_lists_order(self):
+        """A pin is a place of the list, numbered as the list numbers it and
+        named as its row is; a place with no coordinates keeps its number
+        and gets no pin, and the pins stop where the pool does."""
+        url = "category=top&window=7"
+        items = self.client.get(f"/api/ledger?{url}").json()["items"]
+        self.assertGreater(len(items), 2)
+        lost = items[1]["entity_key"]
+        known = {i["entity_key"]: [[40.7 + n / 100, -74.0, "1 A ST", "Manhattan"], [1.0, 2.0, "", ""]]
+                 for n, i in enumerate(items) if i["entity_key"] != lost}
+        with mock.patch.dict(geo._LOCATIONS, {subreddits.HOME: known}):
+            got = self.client.get(f"/api/ledger/pins?{url}")
+            self.assertEqual(got.json(), [[n + 1, i["entity_key"], i["name"], 40.7 + n / 100, -74.0]
+                                          for n, i in enumerate(items) if i["entity_key"] != lost])
+            self.assertIn("max-age", got.headers["cache-control"])
+            with mock.patch.object(ledger, "PIN_POOL", 1):
+                self.assertEqual([p[1] for p in self.client.get(f"/api/ledger/pins?{url}").json()],
+                                 [items[0]["entity_key"]])
+            # Filtered as the list is, and refused as the list is.
+            self.assertEqual(self.client.get(f"/api/ledger/pins?{url}&cuisine=Nothing").json(), [])
+        self.assertEqual(self.client.get("/api/ledger/pins?window=8").status_code, 422)
+        self.assertEqual(self.client.get("/api/ledger/pins?need=value&flaw=value").status_code, 422)
+
+    def test_the_pins_and_the_pages_are_cut_from_one_ranking(self):
+        """The map asks for its pins beside the list's first page; a reader
+        who then scrolls does not have the list ranked again."""
+        url = "category=top&window=7"
+        with mock.patch.object(queries, "ledger_ranking", wraps=queries.ledger_ranking) as rank:
+            self.client.get(f"/api/ledger/pins?{url}")
+            self.client.get(f"/api/ledger?{url}&limit=1&offset=1")
+            self.client.get(f"/api/ledger/pins?{url}")
+            self.assertEqual(rank.call_count, 1)

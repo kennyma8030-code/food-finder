@@ -1,10 +1,11 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { Map as MapLibre, Marker, NavigationControl, setWorkerUrl } from "maplibre-gl";
 // MapLibre finds its worker beside its own file, which a bundle no longer
 // is; asking Vite for the worker's URL keeps the two together in dev and in
 // the build.
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { openBox, pinBudget, pinRoom } from "../lib/pins";
 import type { Theme } from "../lib/theme";
 import { fontRequest, mapStyle } from "./style";
 import "./map.css";
@@ -64,7 +65,12 @@ interface Props {
   /** The part of the map covered by the panel, so nothing is centred under it. */
   padding: MapPadding;
   pins: MapPin[];
-  /** One more pin, for a row the pointer is on that `pins` does not reach.
+  /** Whether `pins` are more than the map can hold, best first: a list's
+   *  places. The map then draws the ones the view has room for, the best of
+   *  them whole and others small, and goes over the choice as it moves
+   *  (lib/pins.ts). False draws every pin, whole. */
+  thin: boolean;
+  /** One more pin, for a row the pointer is on that the map has not drawn.
    *  Apart from them so that it comes and goes without the rest being gone over. */
   extra: MapPin | null;
   /** Further locations of the open place, drawn small and without a number. */
@@ -84,13 +90,20 @@ interface Drawn {
   marker: Marker;
   el: HTMLButtonElement;
   tag: HTMLSpanElement;
+  /** What it was last drawn as. The pins are gone over on every move of the
+   *  map, and one that has not changed is left alone. */
+  pin: MapPin;
+  small: boolean;
 }
 
 type Handlers = { current: { onHot: (key: string | null) => void; onPick: (key: string) => void } };
 
-/** Puts `p` on the map, or moves and relabels the pin it already has. */
-function drawPin(m: MapLibre, markers: Map<string, Drawn>, handlers: Handlers, p: MapPin) {
+/** Puts `p` on the map, or moves and relabels the pin it already has. A
+ *  small pin is the same pin at two fifths of the size (map.css), for a
+ *  place the view has no room to draw whole. */
+function drawPin(m: MapLibre, markers: Map<string, Drawn>, handlers: Handlers, p: MapPin, small = false) {
   let d = markers.get(p.key);
+  if (d && d.pin === p && d.small === small) return;
   if (!d) {
     const el = document.createElement("button");
     el.type = "button";
@@ -108,30 +121,46 @@ function drawPin(m: MapLibre, markers: Map<string, Drawn>, handlers: Handlers, p
       e.stopPropagation();
       handlers.current.onPick(key);
     });
-    d = { el, tag, marker: new Marker({ element: el, anchor: "bottom" }).setLngLat([p.lng, p.lat]).addTo(m) };
+    d = { el, tag, pin: p, small, marker: new Marker({ element: el, anchor: "bottom" }).setLngLat([p.lng, p.lat]).addTo(m) };
     markers.set(key, d);
-  } else {
+  } else if (d.pin.lng !== p.lng || d.pin.lat !== p.lat) {
     d.marker.setLngLat([p.lng, p.lat]);
   }
+  d.pin = p;
+  d.small = small;
   d.tag.textContent = p.name;
   d.el.setAttribute("aria-label", p.label);
-  // The best-ranked pin wins where two overlap. Never below 1: a list
-  // runs to hundreds of pins, and a negative z-index would put the rest
-  // behind the map itself. A lit pin is lifted to 500 (map.css).
-  d.el.style.zIndex = String(Math.max(1, 499 - (p.rank ?? 0)));
+  d.el.classList.toggle("small", small);
+  // The whole pins are the ones a keyboard walks; a small one is still
+  // opened by a click, and its place is a row of the list.
+  d.el.tabIndex = small ? -1 : 0;
+  // The best-ranked pin wins where two overlap. Never below 1: a list runs
+  // to thousands of places, and a negative z-index would put the rest
+  // behind the map itself. A small pin is drawn clear of every whole one
+  // (lib/pins.ts) but can stand in the empty corner of a whole pin's 44px
+  // target, so it lies above them all, or that corner would take its
+  // clicks. A lit pin is lifted to 500 (map.css).
+  d.el.style.zIndex = small ? "499" : String(Math.max(1, 498 - (p.rank ?? 0)));
 }
 
 // A move inside a city is a second, like the panel's own transitions; one
 // between cities crosses a continent and gets longer to do it.
 const NEAR_MS = 1100;
 const FAR_MS = 2400;
+// How often the pins are chosen again while the map is moving: often enough
+// that a dragged map fills as it goes, seldom enough to cost nothing.
+const MOVE_MS = 120;
 
-export default function MapView({ target, padding, pins, extra, dots, hot, selected, live, theme, onHot, onPick }: Props) {
+const light = (markers: Map<string, Drawn>, hot: string | null, selected: string | null) => {
+  for (const [key, d] of markers) d.el.classList.toggle("on", key === hot || key === selected);
+};
+
+export default function MapView({ target, padding, pins, thin, extra, dots, hot, selected, live, theme, onHot, onPick }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibre | null>(null);
   const drawn = useRef(new Map<string, Drawn>());
-  // Which keys `pins` asks for and which `extra` does, so that neither
-  // effect takes down a pin the other still wants.
+  // Which keys the list's pins hold and which `extra` does, so that neither
+  // takes down a pin the other still wants.
   const listed = useRef(new Set<string>());
   const extraKey = useRef<string | null>(null);
   const minor = useRef<Marker[]>([]);
@@ -141,6 +170,44 @@ export default function MapView({ target, padding, pins, extra, dots, hot, selec
   handlers.current = { onHot, onPick };
   const first = useRef({ target, padding });
   const styled = useRef(theme);
+  // What the map was last asked to show. The pins are chosen again as the
+  // map moves, long after the render that asked.
+  const asked = useRef({ pins, thin, padding, hot, selected });
+  asked.current = { pins, thin, padding, hot, selected };
+
+  // Draws the pins the view has room for and takes down the rest. The pins
+  // are the list's places, by key: ones that stay are moved and reordered
+  // in place, so a pin under the pointer survives a new sort.
+  const lay = useCallback(() => {
+    const m = map.current;
+    if (!m) return;
+    const now = asked.current;
+    const markers = drawn.current;
+    let show: [MapPin, boolean][];
+    if (now.thin) {
+      const size = m.getContainer();
+      const open = openBox(size.clientWidth, size.clientHeight, now.padding);
+      const keep = now.selected === null ? -1 : now.pins.findIndex((p) => p.key === now.selected);
+      const room = pinRoom(now.pins.map((p) => m.project([p.lng, p.lat])), open, pinBudget(open), keep);
+      show = [
+        ...room.whole.map((i): [MapPin, boolean] => [now.pins[i], false]),
+        ...room.small.map((i): [MapPin, boolean] => [now.pins[i], true]),
+      ];
+    } else {
+      show = now.pins.map((p) => [p, false]);
+    }
+    const wanted = new Set(show.map(([p]) => p.key));
+    listed.current = wanted;
+    for (const [key, d] of markers) {
+      if (wanted.has(key) || key === extraKey.current) continue;
+      d.marker.remove();
+      markers.delete(key);
+      // A pin taken from under the pointer never says the pointer left it.
+      if (key === now.hot) handlers.current.onHot(null);
+    }
+    for (const [p, small] of show) drawPin(m, markers, handlers, p, small);
+    light(markers, now.hot, now.selected);
+  }, []);
 
   useEffect(() => {
     if (!box.current) return;
@@ -165,6 +232,17 @@ export default function MapView({ target, padding, pins, extra, dots, hot, selec
     m.keyboard.disableRotation();
     m.addControl(new NavigationControl({ showCompass: false }), "bottom-right");
     map.current = m;
+    // A list's pins are chosen for the view, so they are chosen again as it
+    // changes: a few times a second while the map moves, and when it stops.
+    let last = 0;
+    m.on("move", () => {
+      if (!asked.current.thin || performance.now() - last < MOVE_MS) return;
+      last = performance.now();
+      lay();
+    });
+    m.on("moveend", () => {
+      if (asked.current.thin) lay();
+    });
     const markers = drawn.current;
     return () => {
       m.remove();
@@ -173,7 +251,7 @@ export default function MapView({ target, padding, pins, extra, dots, hot, selec
       minor.current = [];
       moved.current = null;
     };
-  }, []);
+  }, [lay]);
 
   // A new theme repaints the map where it is. setStyle diffs the two styles
   // and changes only the colours, so the camera stays put, and the pins are
@@ -224,23 +302,12 @@ export default function MapView({ target, padding, pins, extra, dots, hot, selec
     else m.flyTo({ ...to, duration: far ? FAR_MS : NEAR_MS, curve: far ? 1.3 : 1.1 });
   }, [target, padding]);
 
-  // The pins are the list's rows, by key: ones that stay are moved and
-  // reordered in place, so a pin under the pointer survives a new sort.
+  // The open place is always drawn whole and the padding is where the
+  // panels are, so either changing is a new choice of pins, like new pins.
   useEffect(() => {
-    const m = map.current;
-    if (!m) return;
     if (!document.getElementById("pin-defs")) document.body.insertAdjacentHTML("beforeend", PIN_DEFS);
-    const markers = drawn.current;
-    const wanted = new Set(pins.map((p) => p.key));
-    listed.current = wanted;
-    for (const [key, d] of markers) {
-      if (!wanted.has(key) && key !== extraKey.current) {
-        d.marker.remove();
-        markers.delete(key);
-      }
-    }
-    for (const p of pins) drawPin(m, markers, handlers, p);
-  }, [pins]);
+    lay();
+  }, [lay, pins, thin, selected, padding]);
 
   // The one extra pin, put up and taken down by itself.
   useEffect(() => {
@@ -257,9 +324,7 @@ export default function MapView({ target, padding, pins, extra, dots, hot, selec
     };
   }, [extra]);
 
-  useEffect(() => {
-    for (const [key, d] of drawn.current) d.el.classList.toggle("on", key === hot || key === selected);
-  }, [pins, extra, hot, selected]);
+  useEffect(() => light(drawn.current, hot, selected), [extra, hot, selected]);
 
   useEffect(() => {
     const m = map.current;

@@ -1,6 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { api } from "./api/client";
-import type { LedgerItem } from "./api/types";
+import type { LedgerItem, SearchItem } from "./api/types";
+import type { MatchView } from "./components/place/Comments";
 import { BRAND_NAME } from "./brand";
 import { Leaderboard } from "./components/city/Leaderboard";
 import { Home } from "./components/home/Home";
@@ -16,13 +17,16 @@ import { usePrefetch } from "./hooks/usePrefetch";
 import { useRanking } from "./hooks/useRanking";
 import { useRestaurant } from "./hooks/useRestaurant";
 import { useRoute } from "./hooks/useRoute";
+import { useSearch } from "./hooks/useSearch";
 import { useTheme } from "./hooks/useTheme";
 import { useViewport } from "./hooks/useViewport";
 import { useWall } from "./hooks/useWall";
 import { cityView, pinBounds } from "./lib/cities";
+import { plural } from "./lib/format";
 import { BOARD, cityLayout, mapSides } from "./lib/layout";
 import { PIN_LIMIT } from "./lib/paging";
 import { isRankable } from "./lib/rating";
+import { commentTotal } from "./lib/results";
 import { rowMetric } from "./lib/sorts";
 import type { MapPadding, MapPin, MapTarget } from "./map/MapView";
 import { HOME, setCurrentCity } from "./state/city";
@@ -37,6 +41,7 @@ const SHEET_PEEK = 132;   // px, when the sheet is folded down to see the map
 const PLACE_ZOOM = 15.2;
 
 const NO_PINS: MapPin[] = [];
+const NO_HITS: SearchItem[] = [];
 const NO_DOTS: { lat: number; lng: number }[] = [];
 
 /**
@@ -83,8 +88,11 @@ export default function App() {
   const facets = useFacets(inCity ? route.city : null);
   // A search lists its own answer in the panel (SearchResults), so the
   // ranking is not asked for under it and the map carries no pins of a list
-  // that is not on screen.
+  // that is not on screen: it pins the answer's places instead.
   const ranking = useRanking(route, inCity && !route.q);
+  const searching = inCity && route.q !== "";
+  const search = useSearch(route.city, searching ? route.q : null);
+  const hits = (searching && search.data?.items) || NO_HITS;
   const [hot, setHot] = useState<string | null>(null);
   const [peek, setPeek] = useState(false);
 
@@ -113,6 +121,16 @@ export default function App() {
   const [talk, setTalk] = useState<string | null>(null);
   const talking = key !== null && talk === key;
   const setComments = useCallback((on: boolean) => setTalk(on ? key : null), [key]);
+  // The open restaurant as the search found it. Its count in the search's
+  // list still opens the comments it counts, from the restaurant instead of
+  // from under its row. The board's own count needs no way of its own: the
+  // restaurant's comments are everyone who brought it up.
+  const match: MatchView | null = useMemo(() => {
+    const answer = search.data;
+    const hit = key && answer?.ranked_by === "matching_people" ? hits.find((i) => i.entity_key === key) : null;
+    if (!answer || !hit || commentTotal(hit) === 0) return null;
+    return { query: route.q, answer: `${route.city}|${route.q}|${answer.mode}`, item: hit, matched: answer.matched ?? null };
+  }, [search.data, hits, key, route.city, route.q]);
 
   // ---- The row the pointer is resting on, previewed beside the list. It
   // only ever highlights that row's pin: the map does not move for a hover. ----
@@ -139,18 +157,20 @@ export default function App() {
   }, [cities.data, route.city]);
 
   // ---- What the map shows ----
-  // The list goes on to its last place, but the map draws the best
-  // PIN_LIMIT rows of it. A row further down that the pointer rests on is
-  // drawn while it does, so every row can still be found on the map. It is
-  // handed to the map apart from the rest, so that moving the pointer down
-  // those rows puts up one pin and leaves the other five hundred alone.
+  // The map is handed the places of the whole list, as far down as the API
+  // gives them, and draws the ones its view has room for: more of them the
+  // further in the reader goes (lib/pins.ts). So a row can be on the list
+  // and have no pin just now. The row the pointer rests on is drawn while
+  // it does, so every row can still be found on the map. It is handed to
+  // the map apart from the rest, so that moving the pointer down the rows
+  // puts up one pin and leaves the others alone.
   const pointed = hot ?? previewed?.entity_key ?? null;
-  const beyond = pointed != null && (places.get(pointed) ?? -1) >= PIN_LIMIT ? rowOf(pointed) : null;
+  const pointedRow = rowOf(pointed);
   const pointedPin: MapPin | null = useMemo(
-    () => (inCity && beyond?.location
-      ? { key: beyond.entity_key, rank: null, name: beyond.name, lat: beyond.location.lat, lng: beyond.location.lng, label: beyond.name }
+    () => (inCity && pointedRow?.location
+      ? { key: pointedRow.entity_key, rank: null, name: pointedRow.name, lat: pointedRow.location.lat, lng: pointedRow.location.lng, label: pointedRow.name }
       : null),
-    [inCity, beyond],
+    [inCity, pointedRow],
   );
   const pins: MapPin[] = useMemo(() => {
     if (!inCity) {
@@ -158,18 +178,32 @@ export default function App() {
       return previewTop.data.items.filter((i) => isRankable(i.rating)).flatMap((i, n) =>
         i.location ? [{ key: i.entity_key, rank: n + 1, name: i.name, lat: i.location.lat, lng: i.location.lng, label: `${n + 1}. ${i.name}` }] : []);
     }
-    const out: MapPin[] = ranking.items.slice(0, PIN_LIMIT).flatMap((i, n) => {
-      if (!i.location) return [];
+    // A row's own words, for a pin whose row has been read.
+    const said = (i: LedgerItem, rank: number) => {
       const m = rowMetric(route.sort, i);
-      return [{ key: i.entity_key, rank: n + 1, name: i.name, lat: i.location.lat, lng: i.location.lng, label: `${n + 1}. ${i.name}, ${m.big} ${m.small}` }];
-    });
-    // A place opened from search, or from further down than the map draws,
-    // has no pin of its own, but is still somewhere.
+      return `${rank}. ${i.name}, ${m.big} ${m.small}`;
+    };
+    // A search's answer is short enough to pin whole, in its own order.
+    const out: MapPin[] = searching
+      ? hits.flatMap((i, n) => (i.location
+        ? [{ key: i.entity_key, rank: n + 1, name: i.name, lat: i.location.lat, lng: i.location.lng, label: `${n + 1}. ${i.name}, ${plural(i.people, "person", "people")}` }]
+        : []))
+      : ranking.pool
+        ? ranking.pool.map(([rank, k, name, lat, lng]) => {
+          const row = ranking.items[places.get(k) ?? -1];
+          return { key: k, rank, name, lat, lng, label: row ? said(row, rank) : `${rank}. ${name}` };
+        })
+        // The places did not come (or have not yet): the rows read so far.
+        : ranking.items.slice(0, PIN_LIMIT).flatMap((i, n) => (i.location
+          ? [{ key: i.entity_key, rank: n + 1, name: i.name, lat: i.location.lat, lng: i.location.lng, label: said(i, n + 1) }]
+          : []));
+    // A place opened from search, or from further down than the map is
+    // given, has no pin of its own, but is still somewhere.
     if (item?.location && !out.some((p) => p.key === item.entity_key)) {
       out.push({ key: item.entity_key, rank: null, name: item.name, lat: item.location.lat, lng: item.location.lng, label: item.name });
     }
     return out;
-  }, [inCity, previewBoard, previewTop.current, previewTop.data, ranking.items, route.sort, item]);
+  }, [inCity, previewBoard, previewTop.current, previewTop.data, searching, hits, ranking.pool, ranking.items, places, route.sort, item]);
 
   const dots = useMemo(
     () => (key && detail.data?.locations && detail.data.locations.length > 1 ? detail.data.locations.slice(1) : NO_DOTS),
@@ -186,14 +220,16 @@ export default function App() {
       // No coordinates (or not known yet): hold the map where it is.
       return at ? { id: `place|${route.city}|${key}`, center: [at.lng, at.lat], zoom: PLACE_ZOOM } : { id: `place|${route.city}|${key}|` };
     }
-    // The first page only: pages added by scrolling put more pins on the
-    // map but do not move it from where the reader has it.
-    const placed = ranking.lead.flatMap((i) => (i.location ? [i.location] : []));
-    const bounds = pinBounds(placed);
+    // The first page only: reading further down the list does not move the
+    // map from where the reader has it. A search's
+    // answer is framed whole, so every one of its pins is in sight.
+    const framed: { entity_key: string; location?: LedgerItem["location"] }[] = searching ? hits : ranking.lead;
+    const placed = framed.flatMap((i) => (i.location ? [i.location] : []));
+    const bounds = pinBounds(placed, searching);
     // Named by the rows it frames, so the map refits when the list changes and not before.
-    if (bounds) return { id: `list|${route.city}|${ranking.lead.map((i) => i.entity_key).join("\n")}`, bounds, maxZoom: 13.5 };
+    if (bounds) return { id: `list|${route.city}|${framed.map((i) => i.entity_key).join("\n")}`, bounds, maxZoom: 13.5 };
     return { id: `city|${route.city}`, ...cityView(route.city) };
-  }, [inCity, preview, view.phone, key, item, route.city, ranking.lead]);
+  }, [inCity, preview, view.phone, key, item, route.city, searching, hits, ranking.lead]);
 
   const padding: MapPadding = useMemo(() => {
     if (!inCity) {
@@ -252,7 +288,7 @@ export default function App() {
         <Suspense fallback={null}>
           <MapView
             target={target} padding={padding} pins={pins} extra={pointedPin} dots={dots} hot={lit} selected={key} live={inCity}
-            theme={theme}
+            thin={inCity && !searching} theme={theme}
             onHot={setHot} onPick={pickPin}
           />
         </Suspense>
@@ -271,7 +307,7 @@ export default function App() {
             <aside className={`panel board-panel${key ? " away" : ""}${peek ? " peek" : ""}`} aria-label={scope.name}>
               {grab}
               <Leaderboard
-                route={route} go={go} scope={scope} facets={facets.current ? facets.data : null} ranking={ranking}
+                route={route} go={go} scope={scope} facets={facets.current ? facets.data : null} ranking={ranking} search={search}
                 hot={lit} onHot={setHot} onOpen={openPlace} selected={null} hover={hover} theme={theme} onTheme={flipTheme}
               />
             </aside>
@@ -279,7 +315,7 @@ export default function App() {
           {key ? (
             <PlacePanels
               mode="open" entityKey={key} item={item} error={!item ? lone.error : null} columns={layout.columns}
-              comments={talking} onComments={setComments} rowTop={0} viewportHeight={view.height} grab={grab} peek={peek} dev={route.dev}
+              comments={talking} match={match} onComments={setComments} rowTop={0} viewportHeight={view.height} grab={grab} peek={peek} dev={route.dev}
               onOpen={() => openPlace(key)} onClose={closePlace} onHold={hover.hold} onRelease={hover.leave}
               theme={theme} onTheme={flipTheme}
             />

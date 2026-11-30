@@ -90,11 +90,11 @@ export function afterPage(it: SearchItem, l: Loaded, limit: number, rows: Mentio
 export const resultId = (it: SearchItem) => `${it.entity_key}|${commentTotal(it)}|${it.comments[0]?.mention_id ?? ""}`;
 
 /**
- * The comments read for the results of one answer, kept outside the list
- * that draws them. The list is taken down while a restaurant is open (a
- * narrow strip of names beside it, or nothing at all on a phone); without
- * this, coming back to the search meant asking for every opened comment
- * again. One answer at a time: a new search forgets the last one's.
+ * The comments read for the results of one answer, kept outside the pane
+ * that draws them. The pane is taken down whenever a restaurant's comments
+ * are closed or another restaurant is opened; without this, coming back to
+ * a result meant asking for every comment read under it again. One answer
+ * at a time: a new search forgets the last one's.
  */
 export function loadedStore() {
   let answer: string | null = null;

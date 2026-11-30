@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, boardsPath, forgetPage, ledgerParams, ledgerPath, peekPage } from "../api/client";
-import type { BoardResponse, LedgerItem, LedgerResponse, RatingLines, WindowDays } from "../api/types";
+import type { BoardResponse, LedgerItem, LedgerResponse, PinRow, RatingLines, WindowDays } from "../api/types";
 import { NO_TAIL, RANKING_PAGE, hasMore, withPage, type Tail } from "../lib/paging";
 import { sortOf } from "../lib/sorts";
 import { DEFAULT_SORT, ledgerFilters, type Route } from "../state/route";
@@ -23,6 +23,10 @@ export interface Ranking extends Ranked {
   /** The first page alone: what the map frames, so that reading further
    *  down the list does not move the map. */
   lead: LedgerItem[];
+  /** Where the list's places are, far past the rows loaded so far, for the
+   *  map to pin. Null until it answers, and if it does not: the map then
+   *  pins the loaded rows. */
+  pool: PinRow[] | null;
   /** Whether the list goes on past the rows loaded so far. */
   hasMore: boolean;
   loadingMore: boolean;
@@ -113,6 +117,11 @@ export function useRanking(route: Route, enabled: boolean): Ranking {
   pageRef.current = page;
 
   const state = useFetch<Ranked>(key, (signal) => page(0, signal), () => readyRanking(route));
+  // The same list's places for the map, asked for beside its first page. A
+  // page is fifty rows of a list of thousands, and pins for those alone lie
+  // in a heap on the best-known streets and leave the rest of the map bare.
+  const placed = useFetch<PinRow[]>(key, (signal) =>
+    (sort.board ? api.boardPins(sort.board, route.cuisine, route.borough, signal) : api.ledgerPins(filters, signal)));
 
   // ---- The pages after the first. They belong to one key: a new sort or
   // filter drops them, and an answer for the old one is thrown away, because
@@ -157,9 +166,13 @@ export function useRanking(route: Route, enabled: boolean): Ranking {
     forget.current();
     setAttempt((n) => n + 1);
   }, []);
+  // Kept like the list is while the next one loads, so the map does not
+  // fall back to a page's worth of pins between two sorts.
+  const pooled = placed.dataKey?.startsWith(`${route.city}|`) ?? false;
+  const pool = placed.data && !placed.error && (placed.current || (placed.loading && pooled)) ? placed.data : null;
 
   return {
-    items, total: tail.total ?? shown.total, lines: shown.lines, lead: shown.items,
+    items, total: tail.total ?? shown.total, lines: shown.lines, lead: shown.items, pool,
     window, current: state.current, loading: state.loading, error: state.error, retry,
     hasMore: further, loadingMore, moreError: more.key === key ? more.error : null, loadMore,
   };
