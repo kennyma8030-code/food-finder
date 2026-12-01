@@ -1,6 +1,8 @@
-/* The landing page scrolls over the fixed map. Its first screen is opaque;
-   its second is clear, so the map shows through behind the cities. */
-.home { position: relative; z-index: 1; --p: 0; transition: opacity .5s ease, visibility 0s linear 0s }
+/* The landing page scrolls over the fixed map. Its first screen is a veil of
+   the theme's ground and its second a wash that is strongest on the left, so
+   the map shows through both. --veil is the one strength both start from,
+   which is what makes the join between them invisible. */
+.home { position: relative; z-index: 1; --p: 0; --veil: color-mix(in srgb, var(--ground) 72%, transparent); transition: opacity .5s ease, visibility 0s linear 0s }
 .home.gone {
   position: fixed; left: 0; right: 0; opacity: 0; visibility: hidden; pointer-events: none;
   transition: opacity .5s ease, visibility 0s linear .5s;
@@ -8,25 +10,14 @@
 
 /* ---- First screen: title and search over the wall ---- */
 
-/* The ground is a veil, not a wall: the map behind comes up through it, and
-   the veil thins out over the last quarter so the title's screen has no hard
-   edge where the cities' begins. */
+/* The ground is a veil, not a wall: the map comes up through it. It holds
+   the same strength to the very bottom edge and does not thin out there: the
+   cities' wash begins from that same strength, and a veil that thinned to
+   bare map just above a wash that thinned in again made a light band at the
+   join. */
 .hero {
   position: relative; height: 100vh; height: 100svh; min-height: 640px; overflow: hidden;
-  background: linear-gradient(
-    to bottom,
-    color-mix(in srgb, var(--ground) 80%, transparent) 0,
-    color-mix(in srgb, var(--ground) 72%, transparent) 60%,
-    transparent 100%
-  );
-}
-/* A soft blur of the map under the veil, feathered out toward the bottom
-   edge so it, too, leaves no line. Behind the wall and the title. */
-.hero::before {
-  content: ""; position: absolute; inset: 0; pointer-events: none;
-  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
-  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 55%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 0, #000 55%, transparent 100%);
+  background: var(--veil);
 }
 
 /* The wall fades out toward the middle, so the title is always readable. */
@@ -72,7 +63,7 @@
 .wall-quote { font-size: calc(17px * var(--s)); font-weight: 500; line-height: 1.4 }
 .wall-sub { margin-top: calc(8px * var(--s)); font-size: calc(12px * var(--s)); font-weight: 600; color: var(--muted) }
 .wall-label {
-  font-size: calc(12px * var(--s)); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent-ink);
+  font-size: calc(12px * var(--s)); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent);
 }
 .wall-name {
   margin-top: calc(4px * var(--s)); font-family: var(--display); font-weight: 800; font-size: calc(24px * var(--s)); line-height: 1.15;
@@ -87,11 +78,19 @@
   gap: 20px; padding: 0 20px 72px; text-align: center; pointer-events: none; will-change: transform, filter;
   transform: translateY(calc(var(--p) * -800px)); opacity: calc(1 - var(--p) * 1.3); filter: blur(calc(var(--p) * 18px));
 }
+/* Nearly solid straight behind the title and tagline, thinning smoothly to
+   nothing around them, so the name is easy to read and the map still shows
+   at the edges. It travels, blurs and fades with the rest of the front. */
+.hero-front::before {
+  content: ""; position: absolute; z-index: -1; left: 50%; top: 46%; width: min(1100px, 130%); height: 460px;
+  transform: translate(-50%, -50%); pointer-events: none;
+  background: radial-gradient(ellipse 50% 50% at 50% 50%, color-mix(in srgb, var(--ground) 94%, transparent) 0, color-mix(in srgb, var(--ground) 94%, transparent) 38%, transparent 100%);
+}
 .hero-title {
   font-family: var(--display); font-weight: 800; font-size: clamp(64px, 12vw, 168px); line-height: .9; letter-spacing: -.04em;
 }
-.hero-title span { color: var(--accent-ink) }
-.hero-tag { max-width: 480px; font-family: var(--serif); font-style: italic; font-size: 20px; font-weight: 400; line-height: 1.35; color: var(--ink-2) }
+.hero-title span { color: var(--accent) }
+.hero-tag { max-width: 480px; font-size: 20px; font-weight: 500; line-height: 1.35; color: var(--ink-2) }
 .hero-search { width: min(620px, 100%); min-height: 68px; margin-top: 10px; pointer-events: auto }
 
 .hero-cue {
@@ -99,7 +98,7 @@
   display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 120px; min-height: 56px; padding: 0;
   border: 0; background: none; color: var(--ink); font-size: 13px; font-weight: 600; opacity: calc(1 - var(--p) * 4);
 }
-.hero-cue:hover { color: var(--accent-ink) }
+.hero-cue:hover { color: var(--accent) }
 @keyframes bob { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(10px) } }
 .bob { animation: bob 1.6s ease-in-out infinite }
 
@@ -109,14 +108,21 @@
   position: relative; min-height: 100vh; min-height: 100svh; overflow: hidden;
   padding: clamp(88px, 9.2vw, 132px) clamp(20px, 5vw, 64px) 56px; display: flex; align-items: flex-start;
 }
-/* The map fades into the theme's ground on the left, where the names are.
-   The ground is the wash's own colour, so the hero above meets it without
-   a seam where the names are. */
-.cities-wash {
-  position: absolute; inset: 0; pointer-events: none;
+/* The cities' wash is two layers swapped over its top 260px: the hero's flat
+   veil, so the first pixel here is exactly the last pixel of the hero, and
+   then the wash proper (strongest on the left, where the names are; on a
+   narrow screen it runs down the page instead, which keeps the names
+   readable over the map). The two masks are the same ramp, one the
+   reverse of the other, so the strength never dips between them. */
+.cities-wash { position: absolute; inset: 0; pointer-events: none }
+.cities-wash::before, .cities-wash::after { content: ""; position: absolute; inset: 0 }
+.cities-wash::before {
+  background: var(--veil);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0, transparent clamp(140px, 24vh, 260px));
+  mask-image: linear-gradient(to bottom, #000 0, transparent clamp(140px, 24vh, 260px));
+}
+.cities-wash::after {
   background: linear-gradient(90deg, var(--wash1) 0, var(--wash2) 30%, var(--wash0) 60%);
-  /* Faded in over the top edge, where the hero above has thinned to bare map:
-     a wash that began at full strength would show as a line across the page. */
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 clamp(140px, 24vh, 260px));
   mask-image: linear-gradient(to bottom, transparent 0, #000 clamp(140px, 24vh, 260px));
 }
@@ -137,7 +143,7 @@
 }
 .city-name:hover { color: var(--ink-2) }
 .city-name[aria-pressed="true"] { color: var(--ink) }
-.city-name svg { flex-shrink: 0; color: var(--accent-ink) }
+.city-name svg { flex-shrink: 0; color: var(--accent) }
 /* A name and, for a city without a board, its note beside it. */
 .city-row { display: flex; align-items: center; gap: 16px; min-width: 0 }
 /* A city without a board yet, once chosen: a quiet pill beside its name in
@@ -146,7 +152,7 @@
   flex-shrink: 0; padding: 6px 12px; border-radius: var(--r-pill);
   background: var(--panel); border: 1px solid var(--line); box-shadow: var(--lift);
   font-family: var(--body); font-size: 12px; font-weight: 700; line-height: 1.3; letter-spacing: .08em; text-transform: uppercase;
-  color: var(--accent-ink); white-space: nowrap;
+  color: var(--accent); white-space: nowrap;
 }
 .city-name.skel { width: min(420px, 70vw); margin: 6px 0 }
 .cities-err { max-width: 420px; font-size: 15px; color: var(--ink-2) }
@@ -163,7 +169,7 @@
   }
   /* Stacked: the names, the map faint behind them. */
   .cities { flex-direction: column; padding-top: 88px }
-  .cities-wash { background: linear-gradient(180deg, var(--ground) 0, var(--wash2) 55%, color-mix(in srgb, var(--ground) 50%, transparent) 100%) }
+  .cities-wash::after { background: linear-gradient(180deg, var(--ground) 0, var(--wash2) 55%, color-mix(in srgb, var(--ground) 50%, transparent) 100%) }
   .cities-bar { right: 12px; top: 16px }
   .hero-bar { top: 12px; right: 12px }
 }

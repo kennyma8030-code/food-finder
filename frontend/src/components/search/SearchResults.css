@@ -20,4 +20,4 @@
 }
 .sr-part i { font-style: normal; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted) }
 .sr-part.out { text-decoration: line-through; text-decoration-color: var(--muted) }
-.sr-part.out i { color: var(--accent-ink) }
+.sr-part.out i { color: var(--accent) }

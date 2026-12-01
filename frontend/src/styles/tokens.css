@@ -30,7 +30,6 @@
   --line: rgba(230, 228, 222, .12);
   --line2: rgba(230, 228, 222, .24);
   --accent: #D43D0A;
-  --accent-ink: #FF8A5C;
   --tint: rgba(255, 122, 69, .3);
   --shadow: 0 24px 70px rgba(0, 0, 0, .55);
   --lift: 0 0 0 1px rgba(230, 228, 222, .07), 0 8px 20px -8px rgba(0, 0, 0, .5);
@@ -71,7 +70,6 @@
   --line: rgba(21, 23, 26, .1);
   --line2: rgba(21, 23, 26, .2);
   --accent: #D43D0A;
-  --accent-ink: #B83407;
   --tint: #FFD3C0;
   --shadow: 0 24px 70px rgba(21, 23, 26, .22);
   --lift: 0 0 0 1px rgba(74, 45, 25, .06), 0 10px 24px -8px rgba(74, 45, 25, .16);
@@ -91,9 +89,9 @@
   /* The components' names for the tokens above. */
   --ink-2: var(--ink2);      /* secondary text */
   --line-2: var(--line2);
-  /* The accent as a background, with white on it, in both themes. Small
-     text in the accent uses --accent-ink, which each theme sets to read on
-     its own panels. */
+  /* The one orange, as a background with white on it and as text, in both
+     themes. There is no paler text variant: two oranges on a page read as
+     a mistake. */
   --accent-deep: #A52E06;
   --on-accent: #FFFFFF;
 
@@ -117,18 +115,16 @@
 
   /* Bricolage for headings, names, numbers and the wordmark; Inter for
      everything else, never lighter than 500, the lightest the mockups use
-     and the lightest main.tsx loads; Fraunces for the tagline alone, the one
-     line that is set as a sentence of its own. The map draws its own Inter
-     labels. */
+     and the lightest main.tsx loads. The map draws its own Inter labels. */
   --display: "Bricolage Grotesque", Inter, system-ui, sans-serif;
   --body: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --serif: "Fraunces Variable", Fraunces, Georgia, "Times New Roman", serif;
   --warm: var(--body);
   --map-face: Inter, system-ui, sans-serif;
 
-  /* The few lines of small print that are left: the display face in the
-     secondary ink, so they read as part of the page, not as grey fine print. */
-  --small: 600 13px/1.35 var(--display);
+  /* The few lines of small print that are left (the city's source line, the
+     notes under a list): the page's own text face in the secondary ink, so
+     they read plainly, not in the display face at a size it was not drawn for. */
+  --small: 600 13px/1.35 var(--body);
   --small-ink: var(--ink-2);
 
   --r-panel: 22px;

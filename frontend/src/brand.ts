@@ -5,4 +5,4 @@ export const BRAND = { first: "Fork", second: "cast" } as const;
 
 export const BRAND_NAME = `${BRAND.first}${BRAND.second}`;
 
-export const TAGLINE = "Where each city's food subreddit actually eats.";
+export const TAGLINE = "Where locals actually eat";

@@ -343,7 +343,6 @@ interface RowProps {
  *  renders, so the rest are skipped. */
 const Row = memo(function Row({ item, rank, sort, on, current, compact, onOpen, onHot, hover }: RowProps) {
   const m = rowMetric(sort, item);
-  const area = item.neighborhood ?? item.borough;
   const key = item.entity_key;
   return (
     <li>
@@ -375,10 +374,9 @@ const Row = memo(function Row({ item, rank, sort, on, current, compact, onOpen, 
         <span className="row-rank">{rank}</span>
         <span className="row-main">
           <span className="row-name">{item.name}</span>
-          {(item.cuisine || area) && (
+          {item.cuisine && (
             <span className="row-meta">
-              {item.cuisine && <span className="row-cuisine">{item.cuisine}</span>}
-              {area && <span className="row-area">{area}</span>}
+              <span className="row-cuisine">{item.cuisine}</span>
             </span>
           )}
         </span>

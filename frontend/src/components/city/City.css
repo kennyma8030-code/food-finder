@@ -95,7 +95,7 @@
   min-height: 44px; padding: 0 16px; border: 0; border-radius: var(--r-pill); background: none;
   text-align: left; font-size: 14px; font-weight: 600; white-space: nowrap;
 }
-.sort:hover { color: var(--accent-ink) }
+.sort:hover { color: var(--accent) }
 .sort[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); box-shadow: var(--lift-accent) }
 
 .chips { position: relative; gap: 8px }
@@ -117,7 +117,7 @@
 .acc .choice-label { min-width: 0; overflow-wrap: anywhere }
 .acc .choice-tick { width: 14px }
 .acc .choice-n { flex-shrink: 0; font-size: 12px }
-.chip:hover { color: var(--accent-ink) }
+.chip:hover { color: var(--accent) }
 .chip.on { background: var(--accent); color: var(--on-accent); box-shadow: var(--lift-accent) }
 .chip.clear {
   justify-content: center; padding: 0 10px; background: none; box-shadow: none; color: var(--ink-2);
@@ -138,7 +138,7 @@
   display: flex; align-items: center; gap: 10px; text-align: left; font-size: 15px;
 }
 .choice:hover { background: var(--wash) }
-.choice-tick { width: 16px; flex-shrink: 0; display: flex; color: var(--accent-ink) }
+.choice-tick { width: 16px; flex-shrink: 0; display: flex; color: var(--accent) }
 .choice-label { flex-grow: 1 }
 .choice[aria-checked="true"] .choice-label { font-weight: 600 }
 .choice-n { font-size: 13px; color: var(--muted) }
@@ -167,8 +167,7 @@
 .row-name { font-family: var(--display); font-weight: 800; font-size: 20px; line-height: 1.15; letter-spacing: -.02em }
 /* The cuisine in the accent's small capitals, as over an open restaurant. */
 .row-meta { display: flex; align-items: baseline; gap: 8px; font-size: 13px; font-weight: 500; color: var(--muted); white-space: nowrap }
-.row-cuisine { flex-shrink: 0; max-width: 60%; overflow: hidden; text-overflow: ellipsis; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent-ink) }
-.row-area { min-width: 0; overflow: hidden; text-overflow: ellipsis }
+.row-cuisine { flex-shrink: 0; max-width: 60%; overflow: hidden; text-overflow: ellipsis; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent) }
 .row-num { flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 2px }
 .row-num b { font-family: var(--display); font-weight: 800; font-size: 24px; line-height: 1; letter-spacing: -.02em; color: var(--ink) }
 .row-num small { font-size: 12px; font-weight: 600; color: var(--muted) }

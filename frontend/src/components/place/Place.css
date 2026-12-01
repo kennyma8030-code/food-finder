@@ -21,7 +21,7 @@
 .preview-loading .skel { display: block; height: 12px }
 .preview-loading .skel + .skel { width: 70% }
 .preview-dishes { display: flex; flex-direction: column; gap: 4px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14px; font-weight: 600 }
-.preview-dishes .eyebrow { margin-bottom: 4px; color: var(--accent-ink) }
+.preview-dishes .eyebrow { margin-bottom: 4px; color: var(--accent) }
 
 /* ---- The open restaurant ---- */
 
@@ -43,7 +43,7 @@
   display: flex; justify-content: space-between; gap: 16px;
   font-size: 14px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--ink);
 }
-.place-cuisine { color: var(--accent-ink) }
+.place-cuisine { color: var(--accent) }
 .place-title { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px }
 .place-title-id { min-width: 0; display: flex; align-items: flex-start; gap: 8px }
 .place-name {
@@ -55,15 +55,15 @@
   flex-shrink: 0; width: 44px; height: 44px; margin-top: 1px; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
 }
-.place-pin svg { fill: var(--tint); stroke: var(--accent-ink); transition: transform .2s var(--ease) }
+.place-pin svg { fill: var(--tint); stroke: var(--accent); transition: transform .2s var(--ease) }
 .place-pin:hover svg { transform: translateY(-2px) }
 .place-score {
   flex-shrink: 0; padding: 0; border: 0; background: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px;
   font-family: var(--display); font-weight: 800; font-size: 46px; line-height: 1; letter-spacing: -.02em; color: var(--ink);
 }
 .place-score small { font-family: var(--warm); font-size: 13px; font-weight: 600; letter-spacing: 0; color: var(--muted); white-space: nowrap }
-.place-score:hover { color: var(--ink) }
-.place-score:hover small { color: var(--ink) }
+/* It opens the comments, so it takes the accent on hover. */
+.place-score:hover, .place-score:hover small { color: var(--accent) }
 .place-quiet { font: var(--small); color: var(--small-ink) }
 
 /* A share drawn as a bar, one for each thing rated. */
@@ -85,8 +85,8 @@
   background: var(--wash); font-size: 15px; font-weight: 600; text-align: left;
 }
 .place-match span { min-width: 0; overflow-wrap: anywhere }
-.place-match b { flex-shrink: 0; font-weight: 700; color: var(--accent-ink) }
-.place-match:hover span { color: var(--accent-ink) }
+.place-match b { flex-shrink: 0; font-weight: 700; color: var(--accent) }
+.place-match:hover span { color: var(--accent) }
 .place-head { flex-shrink: 0 }
 .box {
   position: relative; padding: 24px 12px 16px; display: flex; flex-direction: column; gap: 10px;
@@ -95,7 +95,7 @@
 .box-label {
   position: absolute; top: -14px; left: 6px; padding: 2px 10px;
   background: var(--surface); border: 2px solid var(--surface); border-radius: var(--r-pill); box-shadow: var(--lift-pill);
-  font-size: 14px; font-weight: 700; line-height: 1.45; letter-spacing: .08em; text-transform: uppercase; color: var(--accent-ink);
+  font-size: 14px; font-weight: 700; line-height: 1.45; letter-spacing: .08em; text-transform: uppercase; color: var(--accent);
 }
 .place-summary { font-size: 18px; font-weight: 500; line-height: 1.4 }
 /* The way to the complaints sits on the box's top edge, opposite its label. */
@@ -103,7 +103,7 @@
   position: absolute; top: -14px; right: 6px; padding: 2px 12px; border: 0; border-radius: var(--r-pill);
   background: var(--surface); box-shadow: var(--lift-pill); font-size: 13px; font-weight: 600; line-height: 1.6; color: var(--ink-2);
 }
-.box-link:hover { color: var(--accent-ink) }
+.box-link:hover { color: var(--accent) }
 
 /* A row is a button where there is a number: it opens the comments that
    made it. One nobody has said enough about is there all the same, empty. */
@@ -114,7 +114,7 @@
   font-size: 17px; font-weight: 700;
 }
 .rated-num { text-align: right; font-variant-numeric: tabular-nums }
-button.rated-row:hover > :first-child { color: var(--accent-ink) }
+button.rated-row:hover > :first-child { color: var(--accent) }
 .rated-row.off { color: var(--muted) }
 
 /* The one box drawn in the accent: a top comment, turning to the next. */
@@ -138,7 +138,7 @@ button.rated-row:hover > :first-child { color: var(--accent-ink) }
 .quote-by a { color: inherit; text-decoration: none; overflow-wrap: anywhere }
 .quote-by a:hover { text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px }
 .quote-votes { display: inline-flex; align-items: center; gap: 4px }
-.quote-votes svg { color: var(--accent-ink) }
+.quote-votes svg { color: var(--accent) }
 
 .redpill {
   display: inline-flex; align-items: center; justify-content: center; min-height: 44px; margin-left: auto; padding: 0 18px;
@@ -196,7 +196,7 @@ button.rated-row:hover > :first-child { color: var(--accent-ink) }
   position: absolute; top: 10px; right: 10px; z-index: 2; width: 36px; height: 36px; border: 0; border-radius: 50%;
   display: flex; align-items: center; justify-content: center; background: var(--surface); box-shadow: var(--lift);
 }
-.comments-close:hover { color: var(--accent-ink) }
+.comments-close:hover { color: var(--accent) }
 .comments-panel .cpane { padding-top: 54px }
 
 .cpane { padding: 22px 16px 24px; display: flex; flex-direction: column; gap: 16px }
@@ -211,7 +211,7 @@ button.rated-row:hover > :first-child { color: var(--accent-ink) }
   min-height: 36px; padding: 0 14px; border: 0; border-radius: var(--r-pill); background: var(--surface); box-shadow: var(--lift-pill);
   font-size: 14px; font-weight: 700;
 }
-.minitabs button:hover { color: var(--accent-ink) }
+.minitabs button:hover { color: var(--accent) }
 .minitabs button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); box-shadow: var(--lift-accent) }
 
 /* Each comment is a box of its own, like the restaurant's: who and when,
@@ -230,7 +230,6 @@ button.rated-row:hover > :first-child { color: var(--accent-ink) }
 .cmt-body { font-size: 16px; font-weight: 500; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere }
 .cmt-act { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; font-size: 15px; font-weight: 700 }
 .cmt-act > span:not(.cmt-score) { font-weight: 500; color: var(--muted) }
-/* The accent itself, the orange of "All comments", not the paler text ink. */
 .cmt-act a { color: var(--accent); text-decoration: none }
 .cmt-act a:hover { text-decoration: underline; text-underline-offset: 3px }
 .cmt-score { display: inline-flex; align-items: center; gap: 4px; color: var(--accent) }

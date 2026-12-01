@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { api } from "./api/client";
 import type { LedgerItem, SearchItem } from "./api/types";
 import type { MatchView } from "./components/place/Comments";
@@ -31,13 +31,10 @@ import { rowMetric } from "./lib/sorts";
 import {
   DefaultViews, adopt, boxParam, listCamera, reframe, viewZoom, zoneFor, type DefaultView, type Holding, type MapLook, type Zone,
 } from "./lib/zone";
-import type { MapPin, MapTarget } from "./map/MapView";
+import MapView, { type MapPin, type MapTarget } from "./map/MapView";
 import { HOME, setCurrentCity } from "./state/city";
 import "./components/city/City.css";
 
-// MapLibre is most of the bundle and nothing on the first screen needs it,
-// so it arrives after the title and search have been drawn.
-const MapView = lazy(() => import("./map/MapView"));
 
 const PLACE_ZOOM = 15.2;
 /** The closest the list's pins are ever framed. */
@@ -50,8 +47,8 @@ const NO_DOTS: { lat: number; lng: number }[] = [];
 
 /**
  * One map for the whole app, fixed behind everything, and two things drawn
- * over it: the landing page (which scrolls, and covers the map with its
- * first screen) and a city's panels: the list, the restaurant beside it,
+ * over it: the landing page (which scrolls, and veils the map with
+ * its first screen rather than covering it) and a city's panels: the list, the restaurant beside it,
  * and that restaurant's comments. Moving between them, and onto a
  * restaurant, moves the map's camera rather than swapping one map for
  * another.
@@ -370,13 +367,11 @@ export default function App() {
   return (
     <>
       <div className="map-stage">
-        <Suspense fallback={null}>
-          <MapView
-            target={target} padding={padding} pins={pins} extra={pointedPin} dots={dots} hot={lit} selected={key} live={inCity}
-            thin={inCity && !searching} theme={theme} cover={cover} onLook={listing && !key ? onLook : undefined}
-            onHot={setHot} onPick={pickPin}
-          />
-        </Suspense>
+        <MapView
+          target={target} padding={padding} pins={pins} extra={pointedPin} dots={dots} hot={lit} selected={key} live={inCity}
+          thin={inCity && !searching} theme={theme} cover={cover} onLook={listing && !key ? onLook : undefined}
+          onHot={setHot} onPick={pickPin}
+        />
       </div>
 
       <Home
