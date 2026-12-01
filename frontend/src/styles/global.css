@@ -93,7 +93,14 @@ a:hover { color: var(--ink) }
   * { scroll-behavior: auto !important }
 }
 
-/* A percentage coloured by how good it is (lib/rating.ts quality): red at 0
-   through amber to green at 100, a hue of its own for each percent. After
-   the components' own colours, so it wins; --q-l is the theme's lightness. */
-.q.q { color: hsl(calc(var(--q) * 1.4deg) 75% var(--q-l, 56%)) }
+/* A percentage coloured by how good it is (lib/rating.ts quality), read
+   against the average, --q-avg: 40 and under is plain red, the average is
+   amber, and 100 is green, with a hue of its own for each percent between.
+   So a 50 against an average of 70 is already nearly red. After the
+   components' own colours, so it wins; --q-l is the theme's lightness. */
+.q.q {
+  --q-avg: 70;
+  --q-low: clamp(0, (var(--q) - 40) / (var(--q-avg) - 40), 1);
+  --q-high: clamp(0, (var(--q) - var(--q-avg)) / (100 - var(--q-avg)), 1);
+  color: hsl(calc(var(--q-low) * 48deg + var(--q-high) * 92deg) 75% var(--q-l, 56%));
+}

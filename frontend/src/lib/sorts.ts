@@ -43,22 +43,24 @@ export function sortNote(id: SortId, window: WindowDays, lines: RatingLines | nu
   }
 }
 
-/** The big number on the right of a row and its caption: always the one
- *  value the list is ranked by, never a blend. A place under the minimum
- *  number of people shows its counts and no percentage, here as on its own
- *  page: "100%" of three people is not a rating. */
+/** The big number on the right of a row and its caption. The number is the
+ *  place's rating on every list; the list ranked by mentions keeps what it
+ *  is ranked by as the caption. A place under the minimum number of people
+ *  shows its counts and no percentage, here as on its own page: "100%" of
+ *  three people is not a rating. */
 export function rowMetric(id: SortId, item: LedgerItem): { big: string; small: string; pct?: number } {
-  if (id === "talked") return { big: item.current.toLocaleString(), small: item.current === 1 ? "mention" : "mentions" };
+  const mentions = id === "talked" ? plural(item.current, "mention", "mentions") : null;
   const r = item.rating;
-  if (!r || r.pct_pos == null) return { big: "–", small: "" };
-  if (!isRankable(r)) return { big: `${r.pos} of ${people(r)}`, small: "positive" };
-  return { big: `${pct(r.pct_pos)}%`, small: plural(people(r), "person", "people"), pct: pct(r.pct_pos) };
+  if (!r || r.pct_pos == null) return { big: "–", small: mentions ?? "" };
+  if (!isRankable(r)) return { big: `${r.pos} of ${people(r)}`, small: mentions ?? "positive" };
+  return { big: `${pct(r.pct_pos)}%`, small: mentions ?? plural(people(r), "person", "people"), pct: pct(r.pct_pos) };
 }
 
 /** The same number as a sentence fragment, for a card on the landing page:
  *  "98% positive, 56 people", "1,516 mentions", "3 of 3 positive". */
 export function cardStat(id: SortId, item: LedgerItem): string {
+  if (id === "talked") return plural(item.current, "mention", "mentions");
   const m = rowMetric(id, item);
-  if (id === "talked" || (item.rating && !isRankable(item.rating))) return m.small ? `${m.big} ${m.small}` : "";
+  if ( (item.rating && !isRankable(item.rating))) return m.small ? `${m.big} ${m.small}` : "";
   return m.small ? `${m.big} positive, ${m.small}` : "";
 }
