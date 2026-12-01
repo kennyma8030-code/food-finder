@@ -163,8 +163,12 @@ def cities(conn=Depends(get_conn)):
     rows = {r["subreddit"]: r["places"] for r in queries.cities(conn, fetch_all)}
     known = [s for s in subreddits.SUBREDDITS if s in rows]
     known.sort(key=lambda s: (s != subreddits.HOME, -rows[s]))
+    averages: dict[str, dict[str, float]] = {}
+    for r in queries.city_averages(conn, fetch_all):
+        if r["mean"] is not None:
+            averages.setdefault(r["subreddit"], {})[r["category"]] = round(float(r["mean"]) * 100, 1)
     return [City(subreddit=s, name=subreddits.city(s).name, short=subreddits.city(s).short,
-                 home=s == subreddits.HOME, places=rows[s]) for s in known]
+                 home=s == subreddits.HOME, places=rows[s], averages=averages.get(s, {})) for s in known]
 
 
 @router.get("/healthz", response_model=Health, summary="Liveness and readiness")

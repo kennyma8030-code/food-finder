@@ -83,6 +83,9 @@ export interface City {
   short: string;
   home: boolean;
   places: number;
+  /** Mean percent positive among its rated places, 0 to 100: "overall" and
+   *  each rating category that has any. Absent from an older API. */
+  averages?: Record<string, number>;
 }
 
 export interface FacetValue {

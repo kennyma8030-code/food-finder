@@ -400,6 +400,9 @@ class City(BaseModel):
     short: str                # as a commenter writes it: "LA"
     home: bool                # the one a request without ?subreddit= means
     places: int               # rows on its leaderboard
+    # Mean percent positive among its rated places: "overall" and each
+    # rating category that has any. What a percentage is coloured against.
+    averages: dict[str, float] = Field(default_factory=dict)
 
 
 class Stats(BaseModel):

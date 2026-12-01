@@ -442,8 +442,9 @@ function About({ item, data, failed, ask, allComments }: AboutProps) {
                     onClick={ask({ title: `${label}: positive and negative`, voice: "opinions", category: key })}
                   >
                     <span>{label}</span>
-                    <span className="meter" aria-hidden="true"><i style={{ width: `${share}%` }} /></span>
-                    <span className="rated-num">{share}%</span>
+                    {/* Coloured against the city's average for this category. */}
+                    <span className="meter" aria-hidden="true"><i className="q-bar" style={{ width: `${share}%`, ...quality(share), "--q-avg": `var(--avg-${key}, 70)` } as CSSProperties} /></span>
+                    <span className="rated-num q" style={{ ...quality(share), "--q-avg": `var(--avg-${key}, 70)` } as CSSProperties}>{share}%</span>
                   </button>
                 </li>
               );

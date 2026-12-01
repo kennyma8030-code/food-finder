@@ -81,7 +81,12 @@ class Cities(AppCase):
         return r.json()
 
     def test_the_cities_with_a_board(self):
-        self.assertEqual(self.get("/api/cities"), [
+        # The averages depend on which places are rated, which other tests
+        # cover; here only that each city carries the field.
+        cities = self.get("/api/cities")
+        for c in cities:
+            self.assertIsInstance(c.pop("averages"), dict)
+        self.assertEqual(cities, [
             {"subreddit": HOME, "name": "New York City", "short": "NYC", "home": True, "places": 2},
             {"subreddit": LA, "name": "Los Angeles", "short": "LA", "home": False, "places": 2},
         ])

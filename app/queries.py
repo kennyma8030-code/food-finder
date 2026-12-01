@@ -823,6 +823,26 @@ def cities(conn, fetch_all):
     """)
 
 
+def city_averages(conn, fetch_all):
+    """Each city's mean share of positive voices, overall and per category,
+    over the places with enough voices to be rated: what a page colours a
+    percentage against. Empty while the rating's views are missing, so the
+    list of cities still answers."""
+    try:
+        return fetch_all(conn, """
+            select subreddit, 'overall' as category, avg(pct_pos) as mean
+            from entity_rating where rankable and pct_pos is not null
+            group by subreddit
+            union all
+            select subreddit, category, avg(pct_pos) as mean
+            from entity_category_rating where rankable and pct_pos is not null
+            group by subreddit, category
+        """)
+    except RATING_MISSING:
+        conn.rollback()
+        return []
+
+
 # ---------------------------------------------------------------------------
 # The ledger: rankings over a rolling window, for the React frontend.
 #

@@ -94,13 +94,21 @@ a:hover { color: var(--ink) }
 }
 
 /* A percentage coloured by how good it is (lib/rating.ts quality), read
-   against the average, --q-avg: 40 and under is plain red, the average is
-   amber, and 100 is green, with a hue of its own for each percent between.
-   So a 50 against an average of 70 is already nearly red. After the
-   components' own colours, so it wins; --q-l is the theme's lightness. */
-.q.q {
-  --q-avg: 70;
-  --q-low: clamp(0, (var(--q) - 40) / (var(--q-avg) - 40), 1);
+   against the average, --q-avg: 30 points under it and worse is plain red
+   (40, for an average of 70), the average is amber, and 100 is green, with
+   a hue of its own for each percent between. So a 50 against an average of
+   70 is already nearly red, while a 50 for the wait, where a city averages
+   about 30, is well on the green side. The average is
+   the city's own (--avg-overall, set on the city's layer by App.tsx), or
+   one category's where the element names it, and 70 where none is known.
+   After the components' own colours, so it wins; --q-l is the theme's
+   lightness. .q colours text and .q-bar fills a bar with the same colour. */
+.q.q, .q-bar.q-bar {
+  --q-avg: var(--avg-overall, 70);
+  --q-floor: max(0, var(--q-avg) - 30);
+  --q-low: clamp(0, (var(--q) - var(--q-floor)) / (var(--q-avg) - var(--q-floor)), 1);
   --q-high: clamp(0, (var(--q) - var(--q-avg)) / (100 - var(--q-avg)), 1);
-  color: hsl(calc(var(--q-low) * 48deg + var(--q-high) * 92deg) 75% var(--q-l, 56%));
+  --q-color: hsl(calc(var(--q-low) * 48deg + var(--q-high) * 92deg) 75% var(--q-l, 56%));
 }
+.q.q { color: var(--q-color) }
+.q-bar.q-bar { background: var(--q-color) }

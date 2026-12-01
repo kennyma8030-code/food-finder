@@ -379,7 +379,14 @@ export default function App() {
     />
   );
   const lit = inCity ? hot ?? previewed?.entity_key ?? null : preview;
-  const widths = { "--board": `${BOARD}px`, "--place-x": `${layout.placeLeft}px`, "--place": `${layout.place}px`, "--comments": `${layout.comments}px` } as CSSProperties;
+  // The city's averages, as --avg-overall, --avg-taste and so on: what the
+  // percentages inside are coloured against (styles/global.css .q). Held
+  // clear of 0 and 100, the ends of the scale, so it always has two sides.
+  const averages = Object.fromEntries(
+    Object.entries(cities.data?.find((c) => c.subreddit === route.city)?.averages ?? {})
+      .map(([k, v]) => [`--avg-${k}`, Math.max(5, Math.min(95, v))]),
+  );
+  const widths = { "--board": `${BOARD}px`, "--place-x": `${layout.placeLeft}px`, "--place": `${layout.place}px`, "--comments": `${layout.comments}px`, ...averages } as CSSProperties;
 
   return (
     <>
