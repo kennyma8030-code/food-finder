@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useLayoutEffect } from "react";
 import { Map as MapLibre, Marker, NavigationControl, setWorkerUrl } from "maplibre-gl";
 // MapLibre finds its worker beside its own file, which a bundle no longer
 // is; asking Vite for the worker's URL keeps the two together in dev and in
@@ -383,6 +383,41 @@ export default function MapView({ target, padding, pins, thin, extra, dots, hot,
     if (start) m.jumpTo(to);
     else m.flyTo({ ...to, duration: far ? FAR_MS : NEAR_MS, curve: far ? 1.3 : 1.1 });
   }, [target, padding]);
+
+  // Arriving in a city from the landing page's country view: how far the
+  // zoom has come is published as --arrive (0 to 1) so the list can grow
+  // into place with the city (City.css) rather than appear at once. It is
+  // measured on the zoom itself, not on one animation, because the flight is
+  // often replaced mid-air by the fit to the list's pins. Once there it
+  // stays 1, so the reader's own zooming never hides the list.
+  const wasLive = useRef(live);
+  useLayoutEffect(() => {
+    const m = map.current;
+    const came = live && !wasLive.current;
+    wasLive.current = live;
+    const root = document.documentElement;
+    if (!m || !came) return;
+    const FROM = 4.3, TO = 9.5;
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      root.style.setProperty("--arrive", "1");
+      m.off("zoom", step);
+      window.clearTimeout(late);
+    };
+    const step = () => {
+      const p = (m.getZoom() - FROM) / (TO - FROM);
+      if (p >= 1) finish();
+      else root.style.setProperty("--arrive", String(Math.max(0, p)));
+    };
+    // Should the camera never get that close (a city framed wide), the list
+    // still arrives.
+    const late = window.setTimeout(finish, FAR_MS + 1200);
+    root.style.setProperty("--arrive", "0");
+    m.on("zoom", step);
+    return finish;
+  }, [live]);
 
   // The panels covering more or less of the map (the phone's sheet folding,
   // a resize) changes what can be seen without moving the camera.

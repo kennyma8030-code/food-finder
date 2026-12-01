@@ -258,7 +258,7 @@ export default function App() {
   const target: MapTarget = useMemo(() => {
     if (!inCity) {
       // The United States and the south of Canada, so every city is in sight.
-      return { id: "home", bounds: [[-125, 24.5], [-66.5, 53]] };
+      return { id: "home", bounds: [[-121.5, 28.5], [-71.5, 47]] };
     }
     if (key) {
       const at = item?.location;
@@ -340,11 +340,11 @@ export default function App() {
   // Set by a city picked on the landing page, so only that arrival gets the
   // list's entrance (City.css); a direct load or a switch inside a city does not.
   const [fromPick, setFromPick] = useState(false);
+  // Kept for the whole stay: taking the class off would start the panel's
+  // ordinary entrance over again.
   useEffect(() => {
-    if (!fromPick) return;
-    const t = window.setTimeout(() => setFromPick(false), 1200);
-    return () => window.clearTimeout(t);
-  }, [fromPick]);
+    if (!inCity) setFromPick(false);
+  }, [inCity]);
   const openCity = useCallback((city: string) => {
     setFromPick(true);
     go({ city });
