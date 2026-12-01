@@ -139,10 +139,7 @@
 }
 /* The names are flat on the map. The highlighted one (under the cursor, or
    reached with the arrow keys or Tab, before anything is chosen) pops out
-   toward the reader: it grows from its left edge while the rest shrink back,
-   shakes as it arrives and then keeps a slow, slight sway for as long as it
-   is out. Scale and rotate are separate properties so the grow can be a
-   transition while the wobble is an animation. */
+   toward the reader: it grows from its left edge while the rest shrink back. */
 .city-name {
   display: flex; align-items: center; gap: .3em; min-height: 44px; padding: .03em 0; border: 0; background: none; text-align: left;
   font-family: var(--display); font-weight: 800; font-size: var(--city); line-height: 1.1; letter-spacing: -.035em;
@@ -151,30 +148,8 @@
 }
 .city-name[aria-pressed="true"] {
   position: relative; z-index: 1; color: var(--ink); scale: 1.42;
-  animation: city-tilt 3.7s ease-in-out infinite, city-drift 2.3s ease-in-out infinite;
 }
 .city-name svg { flex-shrink: 0; width: .62em; height: .62em; color: var(--accent) }
-/* CSS has no dice, so the wobble is two uneven loops of different lengths,
-   one turning the name and one nudging it. They only line up again every
-   85 seconds, so it never reads as a metronome. */
-@keyframes city-tilt {
-  0%, 100% { rotate: 0deg }
-  11% { rotate: -1.3deg }
-  23% { rotate: .6deg }
-  38% { rotate: 1.7deg }
-  52% { rotate: -.4deg }
-  61% { rotate: -1.8deg }
-  79% { rotate: 1.1deg }
-  90% { rotate: -.7deg }
-}
-@keyframes city-drift {
-  0%, 100% { translate: 0 0 }
-  17% { translate: .012em -.02em }
-  34% { translate: -.018em .008em }
-  49% { translate: .006em .022em }
-  68% { translate: -.01em -.015em }
-  84% { translate: .02em .004em }
-}
 /* Once a city is chosen the others dim while the page fades. */
 .cities-list.picked .city-row { transition: opacity .35s var(--ease) }
 .cities-list.picked .city-row:not(.picked) { opacity: .4 }
@@ -210,6 +185,5 @@
 @media (prefers-reduced-motion: reduce) {
   .wall-track, .bob { animation: none }
   .city-name, .cities-list.picked .city-row { transition: none }
-  .city-name[aria-pressed="true"] { animation: none }
   .home, .home.gone, .wall { transition: none }
 }
