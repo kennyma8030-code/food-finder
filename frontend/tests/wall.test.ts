@@ -17,7 +17,7 @@ const comment = (over: Partial<FeedItem>): FeedItem => ({
 });
 
 test("a row shows the one number its list is ranked by", () => {
-  assert.deepEqual(rowMetric("loved", item({})), { big: "100%", small: "53 people" });
+  assert.deepEqual(rowMetric("loved", item({})), { big: "100%", small: "53 people", pct: 100 });
   assert.deepEqual(rowMetric("talked", item({})), { big: "12", small: "mentions" });
   assert.deepEqual(rowMetric("gems", item({ rating: null })), { big: "–", small: "" });
   // Under the minimum number of people: the counts, never a percentage.

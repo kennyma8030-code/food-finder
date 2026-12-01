@@ -51,6 +51,8 @@
 }
 
 :root[data-theme="day"] {
+  /* Percentages by quality (global.css .q) are darker on the light panels. */
+  --q-l: 34%;
   color-scheme: light;
   --water: #BCD2DE;
   --land: #EFEBE3;

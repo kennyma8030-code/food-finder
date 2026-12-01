@@ -43,7 +43,7 @@
   display: flex; justify-content: space-between; gap: 16px;
   font-size: 14px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--ink);
 }
-.place-cuisine { color: var(--accent) }
+.place-cuisine { color: var(--ink-2) }
 .place-title { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px }
 .place-title-id { min-width: 0; display: flex; align-items: flex-start; gap: 8px }
 .place-name {
@@ -63,7 +63,8 @@
 }
 .place-score small { font-family: var(--warm); font-size: 13px; font-weight: 600; letter-spacing: 0; color: var(--muted); white-space: nowrap }
 /* It opens the comments, so it takes the accent on hover. */
-.place-score:hover, .place-score:hover small { color: var(--accent) }
+.place-score:hover small { color: var(--accent) }
+.place-score:hover { filter: brightness(1.2) }
 .place-quiet { font: var(--small); color: var(--small-ink) }
 
 /* A share drawn as a bar, one for each thing rated. */

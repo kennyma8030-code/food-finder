@@ -47,12 +47,12 @@ export function sortNote(id: SortId, window: WindowDays, lines: RatingLines | nu
  *  value the list is ranked by, never a blend. A place under the minimum
  *  number of people shows its counts and no percentage, here as on its own
  *  page: "100%" of three people is not a rating. */
-export function rowMetric(id: SortId, item: LedgerItem): { big: string; small: string } {
+export function rowMetric(id: SortId, item: LedgerItem): { big: string; small: string; pct?: number } {
   if (id === "talked") return { big: item.current.toLocaleString(), small: item.current === 1 ? "mention" : "mentions" };
   const r = item.rating;
   if (!r || r.pct_pos == null) return { big: "–", small: "" };
   if (!isRankable(r)) return { big: `${r.pos} of ${people(r)}`, small: "positive" };
-  return { big: `${pct(r.pct_pos)}%`, small: plural(people(r), "person", "people") };
+  return { big: `${pct(r.pct_pos)}%`, small: plural(people(r), "person", "people"), pct: pct(r.pct_pos) };
 }
 
 /** The same number as a sentence fragment, for a card on the landing page:

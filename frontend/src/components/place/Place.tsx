@@ -6,7 +6,7 @@ import { useRestaurant } from "../../hooks/useRestaurant";
 import { capitalize, plural, redditUrl, titleCase, whereLine } from "../../lib/format";
 import { previewTop } from "../../lib/layout";
 import type { Theme } from "../../lib/theme";
-import { CATEGORY_LABEL, isRankable, pct, people } from "../../lib/rating";
+import { CATEGORY_LABEL, isRankable, pct, people, quality } from "../../lib/rating";
 import { commentTotal } from "../../lib/results";
 import { currentCity } from "../../state/city";
 import { Icon } from "../Icon";
@@ -243,7 +243,7 @@ function Preview({ item, data, failed, onOpen }: PreviewProps) {
         </span>
         {isRankable(r) && r && (
           <span className="preview-score">
-            <b>{pct(r.pct_pos!)}%</b>
+            <b className="q" style={quality(pct(r.pct_pos!))}>{pct(r.pct_pos!)}%</b>
             <small>{plural(people(r), "person", "people")}</small>
           </span>
         )}
@@ -307,7 +307,7 @@ function Head({ item, data, heading, head, ask }: HeadProps) {
         </div>
         {ranked && r && (
           <button
-            type="button" className="place-score" onClick={opinions}
+            type="button" className="place-score q" style={quality(pct(r.pct_pos!))} onClick={opinions}
             aria-label={`${pct(r.pct_pos!)}% positive, ${plural(people(r), "person", "people")}. Show their comments`}
           >
             {pct(r.pct_pos!)}%

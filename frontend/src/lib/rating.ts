@@ -104,3 +104,8 @@ export function boardExplainer(board: BoardId, lines: RatingLines | null): strin
     }
   }
 }
+
+/** The colour of a percentage, as an inline style: `--q` is the whole
+ *  percent, and `.q` (styles/global.css) turns it into a hue from red at 0
+ *  to green at 100, so every percent has a colour of its own. */
+export const quality = (percent: number) => ({ "--q": Math.max(0, Math.min(100, Math.round(percent))) }) as Record<string, number>;

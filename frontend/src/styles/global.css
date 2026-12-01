@@ -92,3 +92,8 @@ a:hover { color: var(--ink) }
   .skel, .pop { animation: none }
   * { scroll-behavior: auto !important }
 }
+
+/* A percentage coloured by how good it is (lib/rating.ts quality): red at 0
+   through amber to green at 100, a hue of its own for each percent. After
+   the components' own colours, so it wins; --q-l is the theme's lightness. */
+.q.q { color: hsl(calc(var(--q) * 1.4deg) 75% var(--q-l, 56%)) }

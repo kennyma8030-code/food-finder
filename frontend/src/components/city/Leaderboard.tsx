@@ -6,6 +6,7 @@ import type { Ranking } from "../../hooks/useRanking";
 import type { SearchState } from "../../hooks/useSearch";
 import { PIN_LIMIT, RANKING_PAGE } from "../../lib/paging";
 import { SORTS, rowMetric, sortOf } from "../../lib/sorts";
+import { quality } from "../../lib/rating";
 import { areaWords } from "../../state/city";
 import type { Theme } from "../../lib/theme";
 import { NEEDS, WINDOWS, windowOf } from "../../state/filters";
@@ -381,7 +382,7 @@ const Row = memo(function Row({ item, rank, sort, on, current, compact, onOpen, 
           )}
         </span>
         <span className="row-num">
-          <b>{m.big}</b>
+          <b className={m.pct == null ? undefined : "q"} style={m.pct == null ? undefined : quality(m.pct)}>{m.big}</b>
           <small>{m.small}</small>
         </span>
       </button>
