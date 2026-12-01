@@ -9,6 +9,10 @@
 }
 /* After a city is chosen the fade waits for the jump to peak, so it is seen. */
 .home.gone:has(.cities-list.picked) { transition: opacity .5s ease .28s, visibility 0s linear .78s }
+/* ...and it is raised over the city's layer (z-index 2, City.css) while it
+   fades, or the list would paint on top of the very name that is jumping.
+   It takes no clicks (.gone), so nothing under it is blocked. */
+.home.gone:has(.cities-list.picked) { z-index: 3 }
 
 /* ---- First screen: title and search over the wall ---- */
 
@@ -225,6 +229,6 @@
   .city-name:hover, .city-name[aria-pressed="true"], .cities-list.picked .city-row.picked .city-name,
   .cities-list.picked .city-row.picked .city-name svg { transform: none; animation: none }
   .cities-list.picked .city-row.picked::after { display: none }
-  .home.gone:has(.cities-list.picked) { transition: none }
+  .home.gone:has(.cities-list.picked) { transition: none; z-index: 1 }
   .home, .home.gone, .wall { transition: none }
 }

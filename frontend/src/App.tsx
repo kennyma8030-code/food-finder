@@ -339,7 +339,18 @@ export default function App() {
     // Back to the row it was opened from, for whoever is using the keyboard.
     if (was) requestAnimationFrame(() => document.querySelector<HTMLElement>(`.row[data-key="${CSS.escape(was)}"]`)?.focus({ preventScroll: true }));
   }, [go, route.place]);
-  const openCity = useCallback((city: string) => go({ city }), [go]);
+  // Set by a city picked on the landing page, so only that arrival gets the
+  // list's entrance (City.css); a direct load or a switch inside a city does not.
+  const [fromPick, setFromPick] = useState(false);
+  useEffect(() => {
+    if (!fromPick) return;
+    const t = window.setTimeout(() => setFromPick(false), 1200);
+    return () => window.clearTimeout(t);
+  }, [fromPick]);
+  const openCity = useCallback((city: string) => {
+    setFromPick(true);
+    go({ city });
+  }, [go]);
   const pickPin = useCallback((place: string) => {
     if (inCity) openPlace(place);
     else go({ city: preview, place });
@@ -381,7 +392,7 @@ export default function App() {
       />
 
       {inCity && (
-        <div className="city" style={widths}>
+        <div className={fromPick ? "city from-pick" : "city"} style={widths}>
           {/* A phone has room for one panel: the restaurant takes the list's place. */}
           {!(view.phone && key) && (
             <aside className={`panel board-panel${key ? " away" : ""}${peek ? " peek" : ""}`} aria-label={scope.name}>

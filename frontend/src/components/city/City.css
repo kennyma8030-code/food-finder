@@ -16,6 +16,11 @@
   font-family: var(--warm);
   animation: panel-in .6s var(--ease);
 }
+/* The list's entrance after a city is picked on the landing page: it waits
+   for the chosen name to land (Home.css raises the landing page over this
+   layer while that plays), then slides in under it. */
+@keyframes panel-from-pick { from { opacity: 0; transform: translateX(-12px) } to { opacity: 1; transform: none } }
+.city.from-pick .board-panel { animation: panel-from-pick .3s var(--ease) .25s both }
 .panel-scroll { flex-grow: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain }
 .panel-grab { display: none }
 
@@ -253,5 +258,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .city .panel { animation: none; transition: none }
+  .city .panel, .city.from-pick .board-panel { animation: none; transition: none }
 }
