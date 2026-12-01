@@ -397,7 +397,7 @@ export default function MapView({ target, padding, pins, thin, extra, dots, hot,
     wasLive.current = live;
     const root = document.documentElement;
     if (!m || !came) return;
-    const FROM = 4.3, TO = 9.5;
+    const FROM = 6.2, TO = 9.5;
     let done = false;
     const finish = () => {
       if (done) return;

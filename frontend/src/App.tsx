@@ -257,8 +257,9 @@ export default function App() {
 
   const target: MapTarget = useMemo(() => {
     if (!inCity) {
-      // The United States and the south of Canada, so every city is in sight.
-      return { id: "home", bounds: [[-121.5, 28.5], [-71.5, 47]] };
+      // Over the highlighted city from high up, with its region around it;
+      // choosing the city is what zooms in.
+      return { id: `home|${preview}`, center: cityView(preview).center, zoom: view.phone ? 5 : 6 };
     }
     if (key) {
       const at = item?.location;
@@ -271,7 +272,7 @@ export default function App() {
     if (cam.kind === "zone") return { id: cam.id, center: cam.center, zoom: cam.zoom };
     if (cam.kind === "still") return { id: cam.id, still: true };
     return { id: frame.id, ...frame.view };
-  }, [inCity, key, item, route.city, zone, ranking.areaRows, ranking.error, frame, held]);
+  }, [inCity, preview, view.phone, key, item, route.city, zone, ranking.areaRows, ranking.error, frame, held]);
 
   // The map's padding for the list with nothing open beside it: what its
   // default view is framed in.
