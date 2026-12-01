@@ -7,13 +7,6 @@
   position: fixed; left: 0; right: 0; opacity: 0; visibility: hidden; pointer-events: none;
   transition: opacity .5s ease, visibility 0s linear .5s;
 }
-/* After a city is chosen the fade waits for the pop to show. */
-.home.gone:has(.cities-list.picked) { transition: opacity .5s ease .35s, visibility 0s linear .85s }
-/* ...and it is raised over the city's layer (z-index 2, City.css) while it
-   fades, or the list would paint on top of the very name that is popping.
-   It takes no clicks (.gone), so nothing under it is blocked. */
-.home.gone:has(.cities-list.picked) { z-index: 3 }
-
 /* ---- First screen: title and search over the wall ---- */
 
 /* The ground is a veil, not a wall: the map comes up through it. It holds
@@ -122,6 +115,7 @@
 /* ---- Second screen: the cities over the map ---- */
 
 .cities {
+  --halo: 0 0 .5em var(--ground), 0 0 .12em color-mix(in srgb, var(--ground) 70%, transparent);
   position: relative; min-height: 100vh; min-height: 100svh; overflow: hidden;
   padding: clamp(88px, 9.2vw, 132px) clamp(20px, 5vw, 64px) 56px; display: flex; align-items: flex-start;
 }
@@ -130,11 +124,10 @@
   position: absolute; z-index: 2; left: clamp(20px, 5vw, 64px); right: 24px; top: 20px;
   display: flex; align-items: center; justify-content: space-between;
 }
-.cities-bar .wordmark { font-size: 22px; text-shadow: var(--lift-text-soft) }
+.cities-bar .wordmark { font-size: 22px; text-shadow: var(--halo) }
 /* --city is the names' size: big enough to be the page's hero list, and still
-   inside a 360px screen for the longest name. Everything about their depth is
-   in em, so the extrusion and shadows grow with it. Nothing is transformed
-   in 3D, so the letters stay crisp. */
+   inside a 360px screen for the longest name. --halo is a soft glow of the
+   ground colour, flat, that only keeps text readable over the bare map. */
 .cities-list {
   --city: clamp(40px, 7.2vw, 104px);
   position: relative; z-index: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start;
@@ -142,40 +135,40 @@
 }
 .cities-kicker {
   margin-bottom: 14px; font-size: 13px; font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase; color: var(--ink-2);
-  text-shadow: var(--lift-text-soft);
+  text-shadow: var(--halo);
 }
-/* With no wash behind them the names sit straight on the map as thick tiles
-   (--lift-text, styles/tokens.css): an extrusion that keeps the letters
-   crisp, and a cast shadow that is kept off to one side so it never muddies
-   the text. A hover raises one further and its shadow grows and softens, as
-   it would if it were really higher. */
+/* The names are flat on the map. The highlighted one (under the cursor, or
+   reached with the arrow keys or Tab, before anything is chosen) pops out
+   toward the reader: it grows from its left edge while the rest shrink back,
+   shakes as it arrives and then keeps a slow, slight sway for as long as it
+   is out. Scale and rotate are separate properties so the grow can be a
+   transition while the wobble is an animation. */
 .city-name {
   display: flex; align-items: center; gap: .3em; min-height: 44px; padding: .03em 0; border: 0; background: none; text-align: left;
   font-family: var(--display); font-weight: 800; font-size: var(--city); line-height: 1.1; letter-spacing: -.035em;
-  color: var(--off); text-shadow: var(--lift-text);
-  transition: color .25s ease, transform .3s var(--ease), opacity .35s var(--ease), text-shadow .3s var(--ease);
+  color: var(--off); text-shadow: var(--halo); transform-origin: left center; scale: .9;
+  transition: color .25s ease, scale .35s var(--ease), opacity .35s var(--ease);
 }
-.city-name:hover { color: var(--ink-2); transform: translateY(-.07em); text-shadow: var(--lift-text-up) }
-.city-name[aria-pressed="true"] { color: var(--ink); transform: translateY(-.07em); text-shadow: var(--lift-text-up) }
-.city-name svg { flex-shrink: 0; width: .62em; height: .62em; color: var(--accent); transition: transform .35s var(--ease) }
-/* A city chosen: its name pops out where it stands (bigger, lifted, its
-   extrusion and cast shadow deepened, as if it had risen off the map) and
-   wobbles a few times as it settles still popped, while the others shrink
-   toward their left edge and dim. Navigation has already started; the
-   landing page's fade waits until the pop has shown (above). */
-@keyframes city-pop {
-  0%   { transform: translateY(-.07em) scale(1); text-shadow: var(--lift-text-up) }
-  14%  { transform: translateY(-.1em) scale(1.22) rotate(-2.6deg); text-shadow: var(--lift-text-pop) }
-  32%  { transform: translateY(-.1em) scale(1.21) rotate(2.2deg) }
-  50%  { transform: translateY(-.1em) scale(1.2) rotate(-1.4deg) }
-  68%  { transform: translateY(-.1em) scale(1.2) rotate(.7deg) }
-  100% { transform: translateY(-.1em) scale(1.2) rotate(0); text-shadow: var(--lift-text-pop) }
+.city-name[aria-pressed="true"] {
+  color: var(--ink); scale: 1.16;
+  animation: city-shake .55s ease-out, city-sway 2.6s ease-in-out .55s infinite;
 }
+.city-name svg { flex-shrink: 0; width: .62em; height: .62em; color: var(--accent) }
+@keyframes city-shake {
+  0%   { rotate: 0deg }
+  20%  { rotate: -2.6deg }
+  45%  { rotate: 2deg }
+  70%  { rotate: -1.2deg }
+  100% { rotate: 0deg }
+}
+@keyframes city-sway {
+  0%, 100% { rotate: 0deg }
+  25%      { rotate: -.9deg }
+  75%      { rotate: .9deg }
+}
+/* Once a city is chosen the others dim while the page fades. */
 .cities-list.picked .city-row { transition: opacity .35s var(--ease) }
 .cities-list.picked .city-row:not(.picked) { opacity: .4 }
-.cities-list.picked .city-row:not(.picked) .city-name { transform: scale(.88); transform-origin: left center }
-.cities-list.picked .city-row.picked .city-name { color: var(--ink); transform-origin: left center; animation: city-pop .6s ease-out both }
-.cities-list.picked .city-row.picked .city-name svg { transform: translateX(.2em) }
 /* A name and, for a city without a board, its note beside it. */
 .city-row { position: relative; display: flex; align-items: center; gap: 16px; min-width: 0 }
 /* A city without a board yet, once chosen: a quiet pill beside its name in
@@ -207,10 +200,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .wall-track, .bob { animation: none }
-  .city-name, .city-name svg, .cities-list.picked .city-row { transition: none }
-  .city-name:hover, .city-name[aria-pressed="true"], .cities-list.picked .city-row.picked .city-name,
-  .cities-list.picked .city-row.picked .city-name svg { transform: none; animation: none }
-  .cities-list.picked .city-row:not(.picked) .city-name { transform: none }
-  .home.gone:has(.cities-list.picked) { transition: none; z-index: 1 }
+  .city-name, .cities-list.picked .city-row { transition: none }
+  .city-name[aria-pressed="true"] { animation: none }
   .home, .home.gone, .wall { transition: none }
 }
