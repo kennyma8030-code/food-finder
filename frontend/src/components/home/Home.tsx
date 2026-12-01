@@ -334,7 +334,7 @@ export function Home({ cities, pool, citiesError, active, onActive, onOpen, onPl
             const on = c.subreddit === active;
             const note = `soon-${c.subreddit}`;
             return (
-              <div key={c.subreddit} className={c.subreddit === picked ? "city-row picked" : "city-row"} data-name={c.subreddit === picked ? c.name : undefined}>
+              <div key={c.subreddit} className={c.subreddit === picked ? "city-row picked" : "city-row"}>
                 <button
                   type="button" className="city-name" aria-pressed={on} aria-describedby={c.board ? undefined : note}
                   onMouseEnter={() => onActive(c.subreddit)} onFocus={() => onActive(c.subreddit)}
