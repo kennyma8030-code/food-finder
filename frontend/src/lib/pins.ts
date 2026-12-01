@@ -4,7 +4,7 @@
 // as the reader zooms in. Pure and free of runtime imports so the rules can
 // be tested on their own (frontend/tests).
 
-/** Where a pin's tip is on the screen, in px. */
+/** Where a pin's centre is on the screen, in px. */
 export interface Spot {
   x: number;
   y: number;
@@ -19,10 +19,10 @@ export interface Box {
 }
 
 /** Two whole pins nearer than this, across and down, lie on each other: a
- *  pin is drawn 28px wide and 36 tall (map/MapView.tsx). */
-const PIN_GAP = { x: 30, y: 32 };
-/** The same for two small pins, which are drawn at two fifths of the size. */
-const DOT_GAP = 14;
+ *  pin is a disc 20px across (map/map.css). */
+const PIN_GAP = 24;
+/** The same for two small pins, which are drawn at half the size. */
+const DOT_GAP = 12;
 /** One whole pin for about this much open map, in px²: a laptop's window
  *  beside the list has room for around fifty, which fills the map without
  *  papering over it. */
@@ -35,8 +35,8 @@ const SMALL_PER_PIN = 2;
 /** A side of the map padded by more than this has a panel over it; less is
  *  a margin kept clear when the map frames something, with nothing on it. */
 const MARGIN_MOST = 64;
-/** How near a panel's edge a pin's tip may stand: the padding leaves more
- *  air than this beside a panel, and half a pin is 14px. */
+/** How near a panel's edge a pin's centre may stand: the padding leaves more
+ *  air than this beside a panel, and half a pin is 10px. */
 const PANEL_AIR = 16;
 
 /** The part of a map of this size that is in sight: all of it but what the
@@ -100,7 +100,7 @@ function spacer(gapX: number, gapY: number) {
  * and whatever is beside it.
  */
 export function pinRoom(spots: Spot[], box: Box, most: number, keep = -1): { whole: number[]; small: number[] } {
-  const spaced = spacer(PIN_GAP.x, PIN_GAP.y);
+  const spaced = spacer(PIN_GAP, PIN_GAP);
   const whole: number[] = [];
   const is = new Set<number>();
   if (spots[keep]) {
@@ -120,10 +120,10 @@ export function pinRoom(spots: Spot[], box: Box, most: number, keep = -1): { who
   });
 
   const drawn = whole.map((i) => spots[i]);
-  // Touching a whole pin, which stands 36px above its tip and 14 to either
-  // side of it; a small one stands 14 above its own and 6 to either side.
-  // Clear of each other, each can be pointed at without the other answering.
-  const covered = (s: Spot) => drawn.some((w) => Math.abs(w.x - s.x) < 20 && s.y > w.y - 38 && s.y < w.y + 14);
+  // Touching a whole pin, which reaches 10px from its centre; a small one
+  // reaches 5 from its own. Clear of each other, each can be pointed at
+  // without the other answering.
+  const covered = (s: Spot) => drawn.some((w) => Math.abs(w.x - s.x) < 16 && Math.abs(w.y - s.y) < 16);
   const dots = spacer(DOT_GAP, DOT_GAP);
   const small: number[] = [];
   for (let i = 0; i < spots.length && small.length < most * SMALL_PER_PIN; i++) {

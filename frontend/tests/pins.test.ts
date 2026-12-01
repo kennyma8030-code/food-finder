@@ -65,7 +65,7 @@ test("a place beside a pin, clear of its body, is drawn small", () => {
   const got = pinRoom([at(500, 400), at(522, 400)], WINDOW, 60);
   assert.deepEqual(got, { whole: [0], small: [1] });
   // And two of those on one spot are one small pin.
-  assert.deepEqual(pinRoom([at(500, 400), at(522, 400), at(524, 402)], WINDOW, 60).small, [1]);
+  assert.deepEqual(pinRoom([at(500, 400), at(522, 400), at(523, 402)], WINDOW, 60).small, [1]);
 });
 
 test("only what is in view is drawn, and it is the best of it", () => {
@@ -104,7 +104,7 @@ test("a list of thousands is thinned to what the view holds", () => {
   assert.equal(new Set([...got.whole, ...got.small]).size, got.whole.length + got.small.length);
   for (const a of got.whole) {
     for (const b of got.whole) {
-      if (a !== b) assert.ok(Math.abs(spots[a].x - spots[b].x) >= 30 || Math.abs(spots[a].y - spots[b].y) >= 32);
+      if (a !== b) assert.ok(Math.abs(spots[a].x - spots[b].x) >= 24 || Math.abs(spots[a].y - spots[b].y) >= 24);
     }
   }
 });

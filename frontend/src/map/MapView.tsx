@@ -14,17 +14,10 @@ import "./map.css";
 
 setWorkerUrl(workerUrl);
 
-/** A pin is a flat arrow pointing down at its place, a square stem over a
- *  triangle head, with the tip on the bottom edge of the button: the marker
- *  is anchored there, so the tip is the coordinate. A place's arrow is
- *  filled with the colour of its percentage (map.css); one with no
- *  percentage to show is in the accent or grey. One flat colour, no shine
- *  and no shadow, so it reads as a mark on the map and not as a balloon. */
-const ARROW = "M9 3H19V17H25.5L14 34.5L2.5 17H9Z";
-const PIN_SVG =
-  '<svg class="pin-shape" width="28" height="36" viewBox="0 0 28 36" aria-hidden="true">' +
-  `<path class="pin-halo" d="${ARROW}"/>` +
-  `<path class="pin-body" d="${ARROW}"/></svg>`;
+/** A pin is a plain disc centred on its place: the only thing it says is
+ *  its colour, which is the place's percentage (map.css); one with no
+ *  percentage to show is in the accent or grey. */
+const PIN_HTML = '<span class="pin-shape" aria-hidden="true"></span>';
 
 /** A place on the map, drawn as a pin. `rank` is its place in the list beside
  *  it and only decides which pin lies on top where two overlap; null is an
@@ -106,7 +99,7 @@ interface Drawn {
 type Handlers = { current: { onHot: (key: string | null) => void; onPick: (key: string) => void } };
 
 /** Puts `p` on the map, or moves and relabels the pin it already has. A
- *  small pin is the same pin at two fifths of the size (map.css), for a
+ *  small pin is the same pin at half the size (map.css), for a
  *  place the view has no room to draw whole. */
 function drawPin(m: MapLibre, markers: Map<string, Drawn>, handlers: Handlers, p: MapPin, small = false) {
   let d = markers.get(p.key);
@@ -115,7 +108,7 @@ function drawPin(m: MapLibre, markers: Map<string, Drawn>, handlers: Handlers, p
     const el = document.createElement("button");
     el.type = "button";
     el.className = "pin";
-    el.innerHTML = PIN_SVG;
+    el.innerHTML = PIN_HTML;
     const tag = document.createElement("span");
     tag.className = "pin-tag";
     el.append(tag);
@@ -128,7 +121,7 @@ function drawPin(m: MapLibre, markers: Map<string, Drawn>, handlers: Handlers, p
       e.stopPropagation();
       handlers.current.onPick(key);
     });
-    d = { el, tag, pin: p, small, marker: new Marker({ element: el, anchor: "bottom" }).setLngLat([p.lng, p.lat]).addTo(m) };
+    d = { el, tag, pin: p, small, marker: new Marker({ element: el }).setLngLat([p.lng, p.lat]).addTo(m) };
     markers.set(key, d);
   } else if (d.pin.lng !== p.lng || d.pin.lat !== p.lat) {
     d.marker.setLngLat([p.lng, p.lat]);
@@ -148,8 +141,8 @@ function drawPin(m: MapLibre, markers: Map<string, Drawn>, handlers: Handlers, p
   // The best-ranked pin wins where two overlap. Never below 1: a list runs
   // to thousands of places, and a negative z-index would put the rest
   // behind the map itself. A small pin is drawn clear of every whole one
-  // (lib/pins.ts) but can stand in the empty corner of a whole pin's 44px
-  // target, so it lies above them all, or that corner would take its
+  // (lib/pins.ts) but can stand in the empty edge of a whole pin's 44px
+  // target, so it lies above them all, or that edge would take its
   // clicks. A lit pin is lifted to 500 (map.css).
   d.el.style.zIndex = small ? "499" : String(Math.max(1, 498 - (p.rank ?? 0)));
 }
