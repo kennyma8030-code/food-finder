@@ -113,13 +113,13 @@
   --map-road: var(--road);          /* the major roads */
   --map-road-2: var(--road2);       /* the rest */
 
-  /* Bricolage for headings, names, numbers and the wordmark; Inter for
+  /* Bricolage for headings, names, numbers and the wordmark; Plus Jakarta Sans for
      everything else, never lighter than 500, the lightest the mockups use
-     and the lightest main.tsx loads. The map draws its own Inter labels. */
-  --display: "Bricolage Grotesque", Inter, system-ui, sans-serif;
-  --body: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+     and the lightest main.tsx loads. The map draws its own labels in the same face. */
+  --display: "Bricolage Grotesque", "Plus Jakarta Sans", system-ui, sans-serif;
+  --body: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --warm: var(--body);
-  --map-face: Inter, system-ui, sans-serif;
+  --map-face: "Plus Jakarta Sans", system-ui, sans-serif;
 
   /* The few lines of small print that are left (the city's source line, the
      notes under a list): the page's own text face in the secondary ink, so

@@ -7,10 +7,10 @@
 // Tiles are OpenFreeMap's public vector tiles (the OpenMapTiles schema),
 // which need no key.
 import type { MapOptions } from "maplibre-gl";
-import latin500 from "@fontsource/inter/files/inter-latin-500-normal.woff2";
-import latinExt500 from "@fontsource/inter/files/inter-latin-ext-500-normal.woff2";
-import latin600 from "@fontsource/inter/files/inter-latin-600-normal.woff2";
-import latinExt600 from "@fontsource/inter/files/inter-latin-ext-600-normal.woff2";
+import latin500 from "@fontsource/plus-jakarta-sans/files/plus-jakarta-sans-latin-500-normal.woff2";
+import latinExt500 from "@fontsource/plus-jakarta-sans/files/plus-jakarta-sans-latin-ext-500-normal.woff2";
+import latin600 from "@fontsource/plus-jakarta-sans/files/plus-jakarta-sans-latin-600-normal.woff2";
+import latinExt600 from "@fontsource/plus-jakarta-sans/files/plus-jakarta-sans-latin-ext-600-normal.woff2";
 
 type Style = Exclude<NonNullable<MapOptions["style"]>, string>;
 type Layer = Style["layers"][number];
@@ -25,8 +25,8 @@ export const ATTRIBUTION: { label: string; href: string }[] = [
   { label: "© OpenStreetMap", href: "https://www.openstreetmap.org/copyright" },
 ];
 
-/** The tile server has no Inter, so the labels are drawn in the browser from
- *  the same Inter files the package ships (the style's `font-faces`). A
+/** The tile server has no Plus Jakarta Sans, so the labels are drawn in the browser from
+ *  the same Plus Jakarta Sans files the package ships (the style's `font-faces`). A
  *  character those files lack falls back to the glyph server, which is asked
  *  for a stack it does not have; this sends that request to one it does. */
 export function fontRequest(url: string): { url: string } | undefined {
@@ -120,7 +120,7 @@ export function mapStyle(): Style {
       // Streets only: the layer also names ferry routes and rail lines.
       filter: classIn("motorway", "trunk", "primary", "secondary", "tertiary", "minor"),
       layout: {
-        "symbol-placement": "line", "text-field": NAME, "text-font": ["Inter Medium"], "text-size": 11,
+        "symbol-placement": "line", "text-field": NAME, "text-font": ["Plus Jakarta Sans Medium"], "text-size": 11,
         "text-max-angle": 30, "symbol-spacing": 420,
       },
       paint: { "text-color": label, ...halo },
@@ -129,7 +129,7 @@ export function mapStyle(): Style {
       id: "water-name", type: "symbol", source: "omt", "source-layer": "water_name", minzoom: 8,
       filter: ["==", ["geometry-type"], "Point"],
       layout: {
-        "text-field": NAME, "text-font": ["Inter Medium"], "text-size": 12, "text-letter-spacing": 0.18, "text-max-width": 6,
+        "text-field": NAME, "text-font": ["Plus Jakarta Sans Medium"], "text-size": 12, "text-letter-spacing": 0.18, "text-max-width": 6,
       },
       paint: { "text-color": waterInk, "text-halo-color": water, "text-halo-width": 1 },
     },
@@ -137,7 +137,7 @@ export function mapStyle(): Style {
       id: "river-name", type: "symbol", source: "omt", "source-layer": "water_name", minzoom: 10,
       filter: ["==", ["geometry-type"], "LineString"],
       layout: {
-        "symbol-placement": "line", "text-field": NAME, "text-font": ["Inter Medium"], "text-size": 12,
+        "symbol-placement": "line", "text-field": NAME, "text-font": ["Plus Jakarta Sans Medium"], "text-size": 12,
         "text-letter-spacing": 0.18, "symbol-spacing": 500,
       },
       paint: { "text-color": waterInk, "text-halo-color": water, "text-halo-width": 1 },
@@ -146,7 +146,7 @@ export function mapStyle(): Style {
       id: "neighbourhood", type: "symbol", source: "omt", "source-layer": "place", minzoom: 11,
       filter: classIn("suburb", "quarter", "neighbourhood", "borough"),
       layout: {
-        "text-field": NAME, "text-font": ["Inter SemiBold"], "text-transform": "uppercase", "text-letter-spacing": 0.16,
+        "text-field": NAME, "text-font": ["Plus Jakarta Sans SemiBold"], "text-transform": "uppercase", "text-letter-spacing": 0.16,
         "text-size": ["interpolate", ["linear"], ["zoom"], 11, 10, 15, 12.5], "text-max-width": 7, "text-padding": 6,
       },
       paint: { "text-color": label, ...halo },
@@ -155,7 +155,7 @@ export function mapStyle(): Style {
       id: "town", type: "symbol", source: "omt", "source-layer": "place", minzoom: 8, maxzoom: 14,
       filter: classIn("town", "village"),
       layout: {
-        "text-field": NAME, "text-font": ["Inter Medium"],
+        "text-field": NAME, "text-font": ["Plus Jakarta Sans Medium"],
         "text-size": ["interpolate", ["linear"], ["zoom"], 8, 11, 13, 14], "text-max-width": 7, "text-padding": 6,
       },
       paint: { "text-color": label, ...halo },
@@ -165,7 +165,7 @@ export function mapStyle(): Style {
       filter: classIn("city"),
       layout: {
         "symbol-sort-key": ["coalesce", ["get", "rank"], 20],
-        "text-field": NAME, "text-font": ["Inter SemiBold"],
+        "text-field": NAME, "text-font": ["Plus Jakarta Sans SemiBold"],
         "text-size": ["interpolate", ["linear"], ["zoom"], 3, 11, 10, 17], "text-max-width": 7, "text-padding": 8,
       },
       paint: { "text-color": ink, ...halo },
@@ -174,7 +174,7 @@ export function mapStyle(): Style {
       id: "state", type: "symbol", source: "omt", "source-layer": "place", minzoom: 3, maxzoom: 7,
       filter: classIn("state", "province"),
       layout: {
-        "text-field": NAME, "text-font": ["Inter Medium"], "text-transform": "uppercase", "text-letter-spacing": 0.16,
+        "text-field": NAME, "text-font": ["Plus Jakarta Sans Medium"], "text-transform": "uppercase", "text-letter-spacing": 0.16,
         "text-size": 10.5, "text-max-width": 6,
       },
       paint: { "text-color": label, ...halo },
@@ -184,7 +184,7 @@ export function mapStyle(): Style {
   return {
     version: 8,
     glyphs: `${FONTS}{fontstack}/{range}.pbf`,
-    "font-faces": { "Inter Medium": face(latinExt500, latin500), "Inter SemiBold": face(latinExt600, latin600) },
+    "font-faces": { "Plus Jakarta Sans Medium": face(latinExt500, latin500), "Plus Jakarta Sans SemiBold": face(latinExt600, latin600) },
     sources: { omt: { type: "vector", url: TILES } },
     // Built loosely above and checked by MapLibre when the style loads; its
     // layer types are a union too wide to write each layer against by hand.
