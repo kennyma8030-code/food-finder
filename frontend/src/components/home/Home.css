@@ -1,7 +1,7 @@
 /* The landing page scrolls over the fixed map. Its first screen is a veil of
-   the theme's ground and its second a wash that is strongest on the left, so
-   the map shows through both. --veil is the one strength both start from,
-   which is what makes the join between them invisible. */
+   the theme's ground that eases away over its last stretch; its second has
+   nothing behind it, so the cities sit straight on the bare map. Because the
+   veil has reached nothing by the join, there is no edge to see. */
 .home { position: relative; z-index: 1; --p: 0; --veil: color-mix(in srgb, var(--ground) 72%, transparent); transition: opacity .5s ease, visibility 0s linear 0s }
 .home.gone {
   position: fixed; left: 0; right: 0; opacity: 0; visibility: hidden; pointer-events: none;
@@ -11,13 +11,11 @@
 /* ---- First screen: title and search over the wall ---- */
 
 /* The ground is a veil, not a wall: the map comes up through it. It holds
-   the same strength to the very bottom edge and does not thin out there: the
-   cities' wash begins from that same strength, and a veil that thinned to
-   bare map just above a wash that thinned in again made a light band at the
-   join. */
+   its strength for three quarters of the screen, then eases to nothing by
+   the bottom edge, where the cities' bare map begins. */
 .hero {
   position: relative; height: 100vh; height: 100svh; min-height: 640px; overflow: hidden;
-  background: var(--veil);
+  background: linear-gradient(to bottom, var(--veil) 0, var(--veil) 72%, transparent 100%);
 }
 
 /* The wall fades out toward the middle, so the title is always readable. */
@@ -121,42 +119,37 @@
   position: relative; min-height: 100vh; min-height: 100svh; overflow: hidden;
   padding: clamp(88px, 9.2vw, 132px) clamp(20px, 5vw, 64px) 56px; display: flex; align-items: flex-start;
 }
-/* The cities' wash is two layers swapped over its top 260px: the hero's flat
-   veil, so the first pixel here is exactly the last pixel of the hero, and
-   then the wash proper (strongest on the left, where the names are; on a
-   narrow screen it runs down the page instead, which keeps the names
-   readable over the map). The two masks are the same ramp, one the
-   reverse of the other, so the strength never dips between them. */
-.cities-wash { position: absolute; inset: 0; pointer-events: none }
-.cities-wash::before, .cities-wash::after { content: ""; position: absolute; inset: 0 }
-.cities-wash::before {
-  background: var(--veil);
-  -webkit-mask-image: linear-gradient(to bottom, #000 0, transparent clamp(140px, 24vh, 260px));
-  mask-image: linear-gradient(to bottom, #000 0, transparent clamp(140px, 24vh, 260px));
-}
-.cities-wash::after {
-  background: linear-gradient(90deg, var(--wash1) 0, var(--wash2) 30%, var(--wash0) 60%);
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 clamp(140px, 24vh, 260px));
-  mask-image: linear-gradient(to bottom, transparent 0, #000 clamp(140px, 24vh, 260px));
-}
 /* The wordmark on the left and the theme switch on the right, over the map. */
 .cities-bar {
   position: absolute; z-index: 2; left: clamp(20px, 5vw, 64px); right: 24px; top: 20px;
   display: flex; align-items: center; justify-content: space-between;
 }
-.cities-bar .wordmark { font-size: 22px }
+.cities-bar .wordmark { font-size: 22px; text-shadow: var(--lift-text) }
 .cities-list { position: relative; z-index: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px }
 .cities-kicker {
   margin-bottom: 14px; font-size: 13px; font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase; color: var(--ink-2);
+  text-shadow: var(--lift-text);
 }
+/* With no wash behind them the names sit straight on the map, lifted off it
+   by --lift-text: a tight contact shadow and soft, larger ones below, so they
+   read as floating just above it and stay legible over a busy area. A hover
+   raises one a little further, and the press settles the others down. */
 .city-name {
   display: flex; align-items: center; gap: 16px; min-height: 44px; padding: 2px 0; border: 0; background: none; text-align: left;
   font-family: var(--display); font-weight: 800; font-size: clamp(34px, 4.2vw, 60px); line-height: 1.1; letter-spacing: -.035em;
-  color: var(--off); transition: color .2s ease;
+  color: var(--off); text-shadow: var(--lift-text);
+  transition: color .25s ease, transform .3s var(--ease), opacity .35s var(--ease);
 }
-.city-name:hover { color: var(--ink-2) }
-.city-name[aria-pressed="true"] { color: var(--ink) }
-.city-name svg { flex-shrink: 0; color: var(--accent) }
+.city-name:hover { color: var(--ink-2); transform: translateY(-2px) }
+.city-name[aria-pressed="true"] { color: var(--ink); transform: translateY(-2px) }
+.city-name svg { flex-shrink: 0; color: var(--accent); transition: transform .35s var(--ease) }
+/* A city chosen: its name lifts a touch more and the arrow nudges on, while
+   the others fade back. It plays during the page's own half-second fade, so
+   it never holds the navigation up. */
+.cities-list.picked .city-row { transition: opacity .35s var(--ease) }
+.cities-list.picked .city-row:not(.picked) { opacity: .35 }
+.cities-list.picked .city-row.picked .city-name { transform: translateY(-5px) scale(1.015); transform-origin: left center }
+.cities-list.picked .city-row.picked .city-name svg { transform: translateX(8px) }
 /* A name and, for a city without a board, its note beside it. */
 .city-row { display: flex; align-items: center; gap: 16px; min-width: 0 }
 /* A city without a board yet, once chosen: a quiet pill beside its name in
@@ -182,12 +175,14 @@
   }
   /* Stacked: the names, the map faint behind them. */
   .cities { flex-direction: column; padding-top: 88px }
-  .cities-wash::after { background: linear-gradient(180deg, var(--ground) 0, var(--wash2) 55%, color-mix(in srgb, var(--ground) 50%, transparent) 100%) }
   .cities-bar { right: 12px; top: 16px }
   .hero-bar { top: 12px; right: 12px }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .wall-track, .bob { animation: none }
+  .city-name, .city-name svg, .cities-list.picked .city-row { transition: none }
+  .city-name:hover, .city-name[aria-pressed="true"], .cities-list.picked .city-row.picked .city-name,
+  .cities-list.picked .city-row.picked .city-name svg { transform: none }
   .home, .home.gone, .wall { transition: none }
 }

@@ -46,6 +46,9 @@
   --ground: #151B22;
   --wash: rgba(230, 228, 222, .07);
   --track: rgba(230, 228, 222, .14);
+  /* Text lifted off the map: a tight contact shadow, a soft one a little
+     lower, a wide one lower still, and a faint light edge on top. */
+  --lift-text: 0 -1px 0 rgba(255, 255, 255, .08), 0 1px 1px rgba(0, 0, 0, .7), 0 4px 14px rgba(0, 0, 0, .55), 0 10px 28px rgba(0, 0, 0, .4);
   --shadow-card: 0 16px 44px rgba(0, 0, 0, .5);
   --shadow-soft: 0 12px 32px rgba(0, 0, 0, .35);
 }
@@ -81,6 +84,9 @@
   --ground: #EFEBE3;
   --wash: rgba(21, 23, 26, .06);
   --track: #E3DED6;
+  /* Dark text on a light map: a pale halo keeps it clear of the map's own
+     lines, under soft dark shadows for the lift. */
+  --lift-text: 0 0 12px rgba(239, 235, 227, .75), 0 1px 1px rgba(21, 23, 26, .22), 0 4px 12px rgba(21, 23, 26, .18), 0 10px 26px rgba(21, 23, 26, .12);
   --shadow-card: 0 16px 44px rgba(21, 23, 26, .2);
   --shadow-soft: 0 12px 32px rgba(21, 23, 26, .09);
 }

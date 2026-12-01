@@ -72,6 +72,9 @@ export function Home({ cities, pool, citiesError, active, onActive, onOpen, onPl
 
   // The coming-soon city last chosen, whose note is showing, and how many
   // times it has been chosen. Moving on to another city puts the note away.
+  // The city just chosen, for the small settle animation while the page fades
+  // out (Home.css). Cleared when the landing page comes back.
+  const [picked, setPicked] = useState<string | null>(null);
   const [soon, setSoon] = useState<{ city: string; presses: number } | null>(null);
   useEffect(() => setSoon((s) => (s?.city === active ? s : null)), [active]);
   const soonCity = lineup?.find((c) => c.subreddit === soon?.city && !c.board) ?? null;
@@ -79,12 +82,17 @@ export function Home({ cities, pool, citiesError, active, onActive, onOpen, onPl
   // A city with a board opens; one without only says it is coming.
   const choose = (c: LineupCity) => {
     if (c.board) {
+      setPicked(c.subreddit);
       onOpen(c.subreddit);
       return;
     }
     onActive(c.subreddit);
     setSoon((s) => ({ city: c.subreddit, presses: s?.city === c.subreddit ? s.presses + 1 : 1 }));
   };
+
+  useEffect(() => {
+    if (!hidden) setPicked(null);
+  }, [hidden]);
 
   // What the listeners below read: always the latest, without re-attaching them.
   const now = useRef({ lineup, active, onActive, choose });
@@ -314,12 +322,11 @@ export function Home({ cities, pool, citiesError, active, onActive, onOpen, onPl
       </section>
 
       <section className="cities" ref={list} aria-label="Cities">
-        <div className="cities-wash" aria-hidden="true" />
         <div className="cities-bar">
           <span className="wordmark">{BRAND.first}<span>{BRAND.second}</span></span>
           <ThemeButton theme={theme} onFlip={onTheme} />
         </div>
-        <div className="cities-list">
+        <div className={picked ? "cities-list picked" : "cities-list"}>
           <p className="cities-kicker">
             {lineup ? `${countWord(lineup.length)} ${lineup.length === 1 ? "city" : "cities"}` : "Cities"}
           </p>
@@ -327,7 +334,7 @@ export function Home({ cities, pool, citiesError, active, onActive, onOpen, onPl
             const on = c.subreddit === active;
             const note = `soon-${c.subreddit}`;
             return (
-              <div key={c.subreddit} className="city-row">
+              <div key={c.subreddit} className={c.subreddit === picked ? "city-row picked" : "city-row"}>
                 <button
                   type="button" className="city-name" aria-pressed={on} aria-describedby={c.board ? undefined : note}
                   onMouseEnter={() => onActive(c.subreddit)} onFocus={() => onActive(c.subreddit)}
