@@ -21,11 +21,10 @@ import { useSearch } from "./hooks/useSearch";
 import { useTheme } from "./hooks/useTheme";
 import { useViewport } from "./hooks/useViewport";
 import { useWall } from "./hooks/useWall";
-import { cityView, pinBounds } from "./lib/cities";
+import { cityLineup, cityView, pinBounds } from "./lib/cities";
 import { plural } from "./lib/format";
 import { BOARD, SHEET, SHEET_PEEK, cityLayout, mapCover, mapSides, type Edges } from "./lib/layout";
 import { PIN_LIMIT } from "./lib/paging";
-import { isRankable } from "./lib/rating";
 import { commentTotal } from "./lib/results";
 import { rowMetric } from "./lib/sorts";
 import {
@@ -41,7 +40,6 @@ const PLACE_ZOOM = 15.2;
 const LIST_MAX_ZOOM = 13.5;
 const NOT_HOLDING: Holding = { leaving: null, held: null };
 
-const NO_PINS: MapPin[] = [];
 const NO_HITS: SearchItem[] = [];
 const NO_DOTS: { lat: number; lng: number }[] = [];
 
@@ -71,15 +69,13 @@ export default function App() {
   // of names is drawn from that answer), so its pins are asked for alongside
   // the cities rather than after them, and still come if the cities fail.
   const [preview, setPreview] = useState(HOME);
-  const previewBoard = cities.data ? cities.data.some((c) => c.subreddit === preview) : preview === HOME;
-  const previewTop = useFetch(inCity || !previewBoard ? null : `top|${preview}`, () => api.cityTop(preview));
 
   // What the landing page draws behind its title: the wall's cards, the
   // cities, and the pins above. The loading screen (index.html) holds until
   // each has answered, however it answered.
   const wall = useWall(!inCity);
   const lifted = useLoadingScreen(inCity ? "other" : "home", {
-    wall: wall.settled, cities: !cities.loading, pins: inCity || !previewBoard || !previewTop.loading,
+    wall: wall.settled, cities: !cities.loading, pins: true,
   });
   // With the screen down and the landing page showing, each city's default
   // ranking is read ahead, so opening one has its list already.
@@ -196,9 +192,11 @@ export default function App() {
   );
   const pins: MapPin[] = useMemo(() => {
     if (!inCity) {
-      if (!previewBoard || !previewTop.current || !previewTop.data) return NO_PINS;
-      return previewTop.data.items.filter((i) => isRankable(i.rating)).flatMap((i, n) =>
-        i.location ? [{ key: i.entity_key, rank: n + 1, name: i.name, lat: i.location.lat, lng: i.location.lng, label: `${n + 1}. ${i.name}` }] : []);
+      // The landing page shows the whole country, with one pin per city.
+      return cityLineup(cities.data ?? []).map((c) => {
+        const [lng, lat] = cityView(c.subreddit).center;
+        return { key: c.subreddit, rank: null, name: c.name, lat, lng, label: c.board ? `Open ${c.name}` : `${c.name}, coming soon` };
+      });
     }
     // A row's own words, for a pin whose row has been read.
     const said = (i: LedgerItem, rank: number) => {
@@ -228,7 +226,7 @@ export default function App() {
       out.push({ key: item.entity_key, rank: null, name: item.name, lat: item.location.lat, lng: item.location.lng, label: item.name });
     }
     return out;
-  }, [inCity, previewBoard, previewTop.current, previewTop.data, searching, hits, ranking.pool, ranking.poolNumbered, ranking.items, places, route.sort, item]);
+  }, [inCity, cities.data, searching, hits, ranking.pool, ranking.poolNumbered, ranking.items, places, route.sort, item]);
 
   const dots = useMemo(
     () => (key && detail.data?.locations && detail.data.locations.length > 1 ? detail.data.locations.slice(1) : NO_DOTS),
@@ -259,8 +257,8 @@ export default function App() {
 
   const target: MapTarget = useMemo(() => {
     if (!inCity) {
-      const v = cityView(preview);
-      return { id: `home|${preview}`, center: v.center, zoom: v.zoom - (view.phone ? 0.8 : 0.3) };
+      // The United States and the south of Canada, so every city is in sight.
+      return { id: "home", bounds: [[-125, 24.5], [-66.5, 53]] };
     }
     if (key) {
       const at = item?.location;
@@ -273,7 +271,7 @@ export default function App() {
     if (cam.kind === "zone") return { id: cam.id, center: cam.center, zoom: cam.zoom };
     if (cam.kind === "still") return { id: cam.id, still: true };
     return { id: frame.id, ...frame.view };
-  }, [inCity, preview, view.phone, key, item, route.city, zone, ranking.areaRows, ranking.error, frame, held]);
+  }, [inCity, key, item, route.city, zone, ranking.areaRows, ranking.error, frame, held]);
 
   // The map's padding for the list with nothing open beside it: what its
   // default view is framed in.
@@ -352,9 +350,16 @@ export default function App() {
     go({ city });
   }, [go]);
   const pickPin = useCallback((place: string) => {
-    if (inCity) openPlace(place);
-    else go({ city: preview, place });
-  }, [inCity, openPlace, go, preview]);
+    if (inCity) return openPlace(place);
+    // On the landing page a pin is a city: one with a board opens, and one
+    // without is only highlighted, as its name in the list would be.
+    setPreview(place);
+    if (cities.data?.some((c) => c.subreddit === place)) openCity(place);
+  }, [inCity, openPlace, openCity, cities.data]);
+  const hotPin = useCallback((k: string | null) => {
+    if (inCity) setHot(k);
+    else if (k) setPreview(k);
+  }, [inCity]);
 
   useEffect(() => {
     setHot(null);
@@ -372,7 +377,7 @@ export default function App() {
       aria-label={peek ? "Show the list" : "Show more of the map"} onClick={() => setPeek((p) => !p)}
     />
   );
-  const lit = hot ?? previewed?.entity_key ?? null;
+  const lit = inCity ? hot ?? previewed?.entity_key ?? null : preview;
   const widths = { "--board": `${BOARD}px`, "--place-x": `${layout.placeLeft}px`, "--place": `${layout.place}px`, "--comments": `${layout.comments}px` } as CSSProperties;
 
   return (
@@ -381,7 +386,7 @@ export default function App() {
         <MapView
           target={target} padding={padding} pins={pins} extra={pointedPin} dots={dots} hot={lit} selected={key} live={inCity}
           thin={inCity && !searching} theme={theme} cover={cover} onLook={listing && !key ? onLook : undefined}
-          onHot={setHot} onPick={pickPin}
+          onHot={hotPin} onPick={pickPin}
         />
       </div>
 

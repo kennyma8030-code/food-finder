@@ -2,6 +2,8 @@
    stage, the credit) is in styles/global.css. */
 .map { position: absolute; inset: 0; font-family: var(--map-face) }
 .map:not(.live) { pointer-events: none }
+/* The landing page's map is a backdrop, but its city pins still take the pointer. */
+.map:not(.live) .pin { pointer-events: auto }
 .map:not(.live) .maplibregl-ctrl { display: none }
 
 /* A pin is a 44px-wide target with a solid teardrop at its foot, in Reddit's

@@ -120,6 +120,11 @@
   padding: clamp(88px, 9.2vw, 132px) clamp(20px, 5vw, 64px) 56px; display: flex; align-items: flex-start;
 }
 /* The wordmark on the left and the theme switch on the right, over the map. */
+/* The section itself lets the pointer through to the city pins on the map
+   behind it; only what it draws takes it. */
+.home, .cities { pointer-events: none }
+.hero { pointer-events: auto }
+.cities-list, .cities-bar > *, .cities .map-credit { pointer-events: auto }
 .cities-bar {
   position: absolute; z-index: 2; left: clamp(20px, 5vw, 64px); right: 24px; top: 20px;
   display: flex; align-items: center; justify-content: space-between;
