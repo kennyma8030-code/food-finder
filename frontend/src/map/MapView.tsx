@@ -14,21 +14,17 @@ import "./map.css";
 
 setWorkerUrl(workerUrl);
 
-/** The classic teardrop, tip on the bottom edge of the button: the marker
- *  is anchored there, so the tip is the coordinate. A place's pin is filled
- *  with the colour of its percentage (map.css); one with no percentage to
- *  show keeps the orange gradient, defined once for the page (PIN_DEFS) and
- *  shared by every pin, so adding and removing pins cannot break it. */
-const TEARDROP = "M14 34.5C14 34.5 1.5 22 1.5 13.5a12.5 12.5 0 0 1 25 0C26.5 22 14 34.5 14 34.5z";
+/** A pin is a flat arrow pointing down at its place, a square stem over a
+ *  triangle head, with the tip on the bottom edge of the button: the marker
+ *  is anchored there, so the tip is the coordinate. A place's arrow is
+ *  filled with the colour of its percentage (map.css); one with no
+ *  percentage to show is in the accent or grey. One flat colour, no shine
+ *  and no shadow, so it reads as a mark on the map and not as a balloon. */
+const ARROW = "M9 3H19V17H25.5L14 34.5L2.5 17H9Z";
 const PIN_SVG =
   '<svg class="pin-shape" width="28" height="36" viewBox="0 0 28 36" aria-hidden="true">' +
-  `<path class="pin-halo" d="${TEARDROP}"/>` +
-  `<path class="pin-body" d="${TEARDROP}"/>` +
-  '<ellipse class="pin-shine" cx="9.2" cy="8.4" rx="4.6" ry="3" transform="rotate(-35 9.2 8.4)"/></svg>';
-const PIN_DEFS =
-  '<svg id="pin-defs" width="0" height="0" style="position:absolute" aria-hidden="true"><defs>' +
-  '<linearGradient id="pin-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF4500"/><stop offset="1" stop-color="#D93A00"/></linearGradient>' +
-  '</defs></svg>';
+  `<path class="pin-halo" d="${ARROW}"/>` +
+  `<path class="pin-body" d="${ARROW}"/></svg>`;
 
 /** A place on the map, drawn as a pin. `rank` is its place in the list beside
  *  it and only decides which pin lies on top where two overlap; null is an
@@ -433,7 +429,6 @@ export default function MapView({ target, padding, pins, thin, extra, dots, hot,
   // The open place is always drawn whole and the padding is where the
   // panels are, so either changing is a new choice of pins, like new pins.
   useEffect(() => {
-    if (!document.getElementById("pin-defs")) document.body.insertAdjacentHTML("beforeend", PIN_DEFS);
     lay();
   }, [lay, pins, thin, selected, padding]);
 

@@ -6,30 +6,29 @@
 .map:not(.live) .pin { pointer-events: auto }
 .map:not(.live) .maplibregl-ctrl { display: none }
 
-/* A pin is a 44px-wide target with a solid teardrop at its foot, in Reddit's
-   orange with a darker edge. The marker is anchored at the bottom, so the
-   tip sits on the coordinate. The one lit by hover or selection grows from
-   its tip and lies on top. */
+/* A pin is a 44px-wide target with a flat arrow at its foot, pointing down
+   at the place. The marker is anchored at the bottom, so the tip sits on
+   the coordinate. The one lit by hover or selection grows from its tip and
+   lies on top. */
 .pin {
   width: 44px; height: 44px; padding: 0; border: 0; background: none; cursor: pointer;
   display: flex; align-items: flex-end; justify-content: center;
 }
 .pin-shape {
-  overflow: visible; filter: drop-shadow(0 2px 3px rgba(21, 23, 26, .3)); transform-origin: 50% 100%; transition: transform .2s ease;
+  overflow: visible; transform-origin: 50% 100%; transition: transform .2s ease;
 }
-/* Orange at the top deepening to the tip, a dark ink edge, a soft highlight
-   on the bulb and a white upvote arrow. The edge is the theme's, darker at
-   night, so a pin keeps its outline on dark land and on light. */
-.pin-body { fill: url(#pin-fill); stroke: var(--pin-edge); stroke-width: 1.5; stroke-linejoin: round }
-.pin-shine { fill: #fff; opacity: .28 }
+/* One flat colour inside a dark ink edge. The edge is the theme's, darker
+   at night, so a pin keeps its outline on dark land and on light. */
+.pin-body { fill: var(--accent); stroke: var(--pin-edge); stroke-width: 1.5; stroke-linejoin: round }
 /* A rated place's pin takes the colour of its percentage (styles/global.css
    .q-pin, against the city's average), at one lightness in both themes so
-   it stands off the map. One with too few voices for a percentage is grey. */
-.pin { --q-l: 48% }
+   it stands off the map, and less saturated than the numbers in the list:
+   hundreds of pins at full strength shout. One with too few voices for a
+   percentage is grey. */
+.pin { --q-l: 46%; --q-s: 52% }
 .pin.q-pin .pin-body { fill: var(--q-color) }
 .pin.unrated .pin-body { fill: var(--muted) }
-/* Lit by hover or selection: it grows from its tip, gains a white ring and
-   its arrow turns pale orange. */
+/* Lit by hover or selection: it grows from its tip and gains a white ring. */
 .pin-halo { fill: none; stroke: #fff; stroke-width: 5; stroke-linejoin: round; opacity: 0; transition: opacity .2s ease }
 .pin.on { z-index: 500 !important }
 .pin.on .pin-shape { transform: scale(1.3) }
