@@ -52,10 +52,12 @@
      is the same text raised on hover, -pop at the height of a press, each
      with the same number of layers so they animate; -soft is the lighter
      version for the small kicker and wordmark. */
+  --cast: rgba(0, 0, 0, .55);
   --ext: color-mix(in srgb, currentColor 55%, #000);
-  --lift-text: 0 -1px 0 rgba(255, 255, 255, .12), 1px 1px 0 var(--ext), 2px 2px 0 var(--ext), 3px 3px 0 var(--ext), 4px 4px 0 var(--ext), 7px 11px 14px rgba(0, 0, 0, .5), 11px 20px 30px rgba(0, 0, 0, .3);
-  --lift-text-up: 0 -1px 0 rgba(255, 255, 255, .12), 1px 1px 0 var(--ext), 2px 2px 0 var(--ext), 3px 3px 0 var(--ext), 4px 4px 0 var(--ext), 9px 16px 20px rgba(0, 0, 0, .55), 15px 30px 42px rgba(0, 0, 0, .32);
-  --lift-text-pop: 0 -1px 0 rgba(255, 255, 255, .12), 1px 1px 0 var(--ext), 2px 2px 0 var(--ext), 3px 3px 0 var(--ext), 4px 4px 0 var(--ext), 12px 24px 26px rgba(0, 0, 0, .5), 20px 40px 52px rgba(0, 0, 0, .3);
+  --lift-text: 0 -0.017em 0 rgba(255, 255, 255, .12), 0.017em 0.017em 0 var(--ext), 0.033em 0.033em 0 var(--ext), 0.05em 0.05em 0 var(--ext), 0.067em 0.067em 0 var(--ext), 0.117em 0.183em 0.233em rgba(0, 0, 0, .5), 0.183em 0.333em 0.5em rgba(0, 0, 0, .3);
+  --lift-text-air: 0 -0.017em 0 rgba(255, 255, 255, .12), 0.017em 0.017em 0 var(--ext), 0.033em 0.033em 0 var(--ext), 0.05em 0.05em 0 var(--ext), 0.067em 0.067em 0 var(--ext), 0 0 0 transparent, 0 0 0 transparent;
+  --lift-text-up: 0 -0.017em 0 rgba(255, 255, 255, .12), 0.017em 0.017em 0 var(--ext), 0.033em 0.033em 0 var(--ext), 0.05em 0.05em 0 var(--ext), 0.067em 0.067em 0 var(--ext), 0.15em 0.267em 0.333em rgba(0, 0, 0, .55), 0.25em 0.5em 0.7em rgba(0, 0, 0, .32);
+  --lift-text-pop: 0 -0.017em 0 rgba(255, 255, 255, .12), 0.017em 0.017em 0 var(--ext), 0.033em 0.033em 0 var(--ext), 0.05em 0.05em 0 var(--ext), 0.067em 0.067em 0 var(--ext), 0.2em 0.4em 0.433em rgba(0, 0, 0, .5), 0.333em 0.667em 0.867em rgba(0, 0, 0, .3);
   --lift-text-soft: 0 -1px 0 rgba(255, 255, 255, .12), 1px 1px 0 var(--ext), 2px 2px 0 var(--ext), 4px 7px 9px rgba(0, 0, 0, .45), 0 0 0 transparent;
   --shadow-card: 0 16px 44px rgba(0, 0, 0, .5);
   --shadow-soft: 0 12px 32px rgba(0, 0, 0, .35);
@@ -98,10 +100,12 @@
      is the same text raised on hover, -pop at the height of a press, each
      with the same number of layers so they animate; -soft is the lighter
      version for the small kicker and wordmark. */
+  --cast: rgba(21, 23, 26, .34);
   --ext: color-mix(in srgb, currentColor 45%, #000);
-  --lift-text: 0 -1px 0 rgba(255, 255, 255, .75), 1px 1px 0 var(--ext), 2px 2px 0 var(--ext), 3px 3px 0 var(--ext), 4px 4px 0 var(--ext), 7px 11px 12px rgba(21, 23, 26, .18), 11px 20px 26px rgba(21, 23, 26, .1);
-  --lift-text-up: 0 -1px 0 rgba(255, 255, 255, .75), 1px 1px 0 var(--ext), 2px 2px 0 var(--ext), 3px 3px 0 var(--ext), 4px 4px 0 var(--ext), 9px 16px 18px rgba(21, 23, 26, .2), 15px 30px 38px rgba(21, 23, 26, .11);
-  --lift-text-pop: 0 -1px 0 rgba(255, 255, 255, .75), 1px 1px 0 var(--ext), 2px 2px 0 var(--ext), 3px 3px 0 var(--ext), 4px 4px 0 var(--ext), 12px 24px 24px rgba(21, 23, 26, .19), 20px 40px 48px rgba(21, 23, 26, .1);
+  --lift-text: 0 -0.017em 0 rgba(255, 255, 255, .75), 0.017em 0.017em 0 var(--ext), 0.033em 0.033em 0 var(--ext), 0.05em 0.05em 0 var(--ext), 0.067em 0.067em 0 var(--ext), 0.117em 0.183em 0.2em rgba(21, 23, 26, .18), 0.183em 0.333em 0.433em rgba(21, 23, 26, .1);
+  --lift-text-air: 0 -0.017em 0 rgba(255, 255, 255, .75), 0.017em 0.017em 0 var(--ext), 0.033em 0.033em 0 var(--ext), 0.05em 0.05em 0 var(--ext), 0.067em 0.067em 0 var(--ext), 0 0 0 transparent, 0 0 0 transparent;
+  --lift-text-up: 0 -0.017em 0 rgba(255, 255, 255, .75), 0.017em 0.017em 0 var(--ext), 0.033em 0.033em 0 var(--ext), 0.05em 0.05em 0 var(--ext), 0.067em 0.067em 0 var(--ext), 0.15em 0.267em 0.3em rgba(21, 23, 26, .2), 0.25em 0.5em 0.633em rgba(21, 23, 26, .11);
+  --lift-text-pop: 0 -0.017em 0 rgba(255, 255, 255, .75), 0.017em 0.017em 0 var(--ext), 0.033em 0.033em 0 var(--ext), 0.05em 0.05em 0 var(--ext), 0.067em 0.067em 0 var(--ext), 0.2em 0.4em 0.4em rgba(21, 23, 26, .19), 0.333em 0.667em 0.8em rgba(21, 23, 26, .1);
   --lift-text-soft: 0 -1px 0 rgba(255, 255, 255, .75), 1px 1px 0 var(--ext), 2px 2px 0 var(--ext), 4px 7px 8px rgba(21, 23, 26, .16), 0 0 0 transparent;
   --shadow-card: 0 16px 44px rgba(21, 23, 26, .2);
   --shadow-soft: 0 12px 32px rgba(21, 23, 26, .09);

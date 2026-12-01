@@ -7,8 +7,8 @@
   position: fixed; left: 0; right: 0; opacity: 0; visibility: hidden; pointer-events: none;
   transition: opacity .5s ease, visibility 0s linear .5s;
 }
-/* After a city is chosen the fade waits a moment, so the pop is seen. */
-.home.gone:has(.cities-list.picked) { transition: opacity .5s ease .18s, visibility 0s linear .68s }
+/* After a city is chosen the fade waits for the jump to peak, so it is seen. */
+.home.gone:has(.cities-list.picked) { transition: opacity .5s ease .28s, visibility 0s linear .78s }
 
 /* ---- First screen: title and search over the wall ---- */
 
@@ -127,7 +127,16 @@
   display: flex; align-items: center; justify-content: space-between;
 }
 .cities-bar .wordmark { font-size: 22px; text-shadow: var(--lift-text-soft) }
-.cities-list { position: relative; z-index: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px }
+/* --city is the names' size: big enough to be the page's hero list, and still
+   inside a 360px screen for the longest name. Everything about their depth is
+   in em, so the extrusion and shadows grow with it. The list carries the
+   perspective the chosen name jumps through; nothing at rest is transformed
+   in 3D, so the letters stay crisp. */
+.cities-list {
+  --city: clamp(40px, 7.2vw, 104px);
+  position: relative; z-index: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start;
+  gap: clamp(2px, .35vw, 8px); perspective: 800px; perspective-origin: 20% 50%;
+}
 .cities-kicker {
   margin-bottom: 14px; font-size: 13px; font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase; color: var(--ink-2);
   text-shadow: var(--lift-text-soft);
@@ -138,32 +147,51 @@
    the text. A hover raises one further and its shadow grows and softens, as
    it would if it were really higher. */
 .city-name {
-  display: flex; align-items: center; gap: 16px; min-height: 44px; padding: 2px 0; border: 0; background: none; text-align: left;
-  font-family: var(--display); font-weight: 800; font-size: clamp(34px, 4.2vw, 60px); line-height: 1.1; letter-spacing: -.035em;
+  display: flex; align-items: center; gap: .3em; min-height: 44px; padding: .03em 0; border: 0; background: none; text-align: left;
+  font-family: var(--display); font-weight: 800; font-size: var(--city); line-height: 1.1; letter-spacing: -.035em;
   color: var(--off); text-shadow: var(--lift-text);
   transition: color .25s ease, transform .3s var(--ease), opacity .35s var(--ease), text-shadow .3s var(--ease);
 }
-.city-name:hover { color: var(--ink-2); transform: translateY(-4px); text-shadow: var(--lift-text-up) }
-.city-name[aria-pressed="true"] { color: var(--ink); transform: translateY(-4px); text-shadow: var(--lift-text-up) }
-.city-name svg { flex-shrink: 0; color: var(--accent); transition: transform .35s var(--ease) }
-/* A city chosen: its name pops out toward the reader, wobbles twice or so
-   and settles, its shadow dropping away as it rises, while the arrow nudges
-   on and the others fade back. Navigation has already started; the landing
-   page's fade waits 180ms (above) so the pop is seen. */
-@keyframes city-pop {
-  0%   { transform: translateY(-4px) scale(1) rotate(0); text-shadow: var(--lift-text-up) }
-  22%  { transform: translateY(-10px) scale(1.08) rotate(-2.6deg); text-shadow: var(--lift-text-pop) }
-  42%  { transform: translateY(-9px) scale(1.07) rotate(2deg) }
-  60%  { transform: translateY(-8px) scale(1.065) rotate(-1.2deg) }
-  80%  { transform: translateY(-7px) scale(1.06) rotate(.5deg) }
-  100% { transform: translateY(-7px) scale(1.06) rotate(0); text-shadow: var(--lift-text-pop) }
+.city-name:hover { color: var(--ink-2); transform: translateY(-.07em); text-shadow: var(--lift-text-up) }
+.city-name[aria-pressed="true"] { color: var(--ink); transform: translateY(-.07em); text-shadow: var(--lift-text-up) }
+.city-name svg { flex-shrink: 0; width: .62em; height: .62em; color: var(--accent); transition: transform .35s var(--ease) }
+/* A city chosen: its name jumps off the map toward the reader. It squats for
+   an instant, leaps (up, and forward in the list's perspective, with a small
+   tilt), and hangs there with a short damped wobble. Its cast shadow is a
+   blurred copy of the name left on the map (the row's ::after), which grows,
+   fades and slides away as the name rises, the way a real shadow parts from
+   what casts it. Navigation has already started; the landing page's fade
+   waits until the peak (above) so the jump is seen. Only this one name is
+   ever in 3D, and only while it jumps. */
+@keyframes city-jump {
+  0%   { transform: translate3d(0, -.07em, 0) scale(1); text-shadow: var(--lift-text-up) }
+  9%   { transform: translate3d(0, -.03em, 0) scale(.97); text-shadow: var(--lift-text) }
+  36%  { transform: translate3d(0, -.5em, 170px) scale(1.12) rotateX(-8deg) rotateY(6deg) rotateZ(-3deg); text-shadow: var(--lift-text-air) }
+  50%  { transform: translate3d(0, -.44em, 150px) scale(1.1) rotateX(-5deg) rotateY(-4deg) rotateZ(3deg) }
+  64%  { transform: translate3d(0, -.42em, 150px) scale(1.1) rotateX(-3deg) rotateY(3deg) rotateZ(-2deg) }
+  80%  { transform: translate3d(0, -.4em, 150px) scale(1.1) rotateX(-1deg) rotateY(-1deg) rotateZ(1deg) }
+  100% { transform: translate3d(0, -.4em, 150px) scale(1.1); text-shadow: var(--lift-text-air) }
+}
+@keyframes city-cast {
+  0%   { opacity: 0; transform: translate(.03em, .05em) scale(1); filter: blur(.04em) }
+  9%   { opacity: .5; transform: translate(.03em, .05em) scale(.99); filter: blur(.04em) }
+  36%  { opacity: .3; transform: translate(.5em, .85em) scale(1.14); filter: blur(.2em) }
+  100% { opacity: .22; transform: translate(.6em, 1em) scale(1.16); filter: blur(.26em) }
 }
 .cities-list.picked .city-row { transition: opacity .35s var(--ease) }
 .cities-list.picked .city-row:not(.picked) { opacity: .35 }
-.cities-list.picked .city-row.picked .city-name { transform-origin: 18% 60%; animation: city-pop .52s ease-out both }
-.cities-list.picked .city-row.picked .city-name svg { transform: translateX(8px) }
+.cities-list.picked .city-row.picked .city-name { color: var(--ink); transform-origin: 18% 60%; animation: city-jump .7s ease-out both }
+.cities-list.picked .city-row.picked .city-name svg { transform: translateX(.2em) }
+/* The cast shadow: the name again, on the map's plane, behind the real one.
+   Hidden from assistive tech (the empty alternative text). */
+.cities-list.picked .city-row.picked::after {
+  content: attr(data-name) / ""; position: absolute; left: 0; top: 0; z-index: -1; pointer-events: none;
+  display: flex; align-items: center; min-height: 44px; padding: .03em 0; transform-origin: 18% 60%;
+  font-family: var(--display); font-weight: 800; font-size: var(--city); line-height: 1.1; letter-spacing: -.035em;
+  color: var(--cast); white-space: nowrap; animation: city-cast .7s ease-out both;
+}
 /* A name and, for a city without a board, its note beside it. */
-.city-row { display: flex; align-items: center; gap: 16px; min-width: 0 }
+.city-row { position: relative; isolation: isolate; display: flex; align-items: center; gap: 16px; min-width: 0 }
 /* A city without a board yet, once chosen: a quiet pill beside its name in
    the accent's small capitals, on the panel's colour so it reads over the map. */
 .city-soon {
@@ -196,6 +224,7 @@
   .city-name, .city-name svg, .cities-list.picked .city-row { transition: none }
   .city-name:hover, .city-name[aria-pressed="true"], .cities-list.picked .city-row.picked .city-name,
   .cities-list.picked .city-row.picked .city-name svg { transform: none; animation: none }
+  .cities-list.picked .city-row.picked::after { display: none }
   .home.gone:has(.cities-list.picked) { transition: none }
   .home, .home.gone, .wall { transition: none }
 }
