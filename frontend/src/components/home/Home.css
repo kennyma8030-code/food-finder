@@ -146,25 +146,34 @@
 .city-name {
   display: flex; align-items: center; gap: .3em; min-height: 44px; padding: .03em 0; border: 0; background: none; text-align: left;
   font-family: var(--display); font-weight: 800; font-size: var(--city); line-height: 1.1; letter-spacing: -.035em;
-  color: var(--off); text-shadow: var(--halo); transform-origin: left center; scale: .9;
+  color: var(--off); text-shadow: var(--halo); transform-origin: left center; scale: .82;
   transition: color .25s ease, scale .35s var(--ease), opacity .35s var(--ease);
 }
 .city-name[aria-pressed="true"] {
-  color: var(--ink); scale: 1.16;
-  animation: city-shake .55s ease-out, city-sway 2.6s ease-in-out .55s infinite;
+  position: relative; z-index: 1; color: var(--ink); scale: 1.42;
+  animation: city-tilt 3.7s ease-in-out infinite, city-drift 2.3s ease-in-out infinite;
 }
 .city-name svg { flex-shrink: 0; width: .62em; height: .62em; color: var(--accent) }
-@keyframes city-shake {
-  0%   { rotate: 0deg }
-  20%  { rotate: -2.6deg }
-  45%  { rotate: 2deg }
-  70%  { rotate: -1.2deg }
-  100% { rotate: 0deg }
-}
-@keyframes city-sway {
+/* CSS has no dice, so the wobble is two uneven loops of different lengths,
+   one turning the name and one nudging it. They only line up again every
+   85 seconds, so it never reads as a metronome. */
+@keyframes city-tilt {
   0%, 100% { rotate: 0deg }
-  25%      { rotate: -.9deg }
-  75%      { rotate: .9deg }
+  11% { rotate: -1.3deg }
+  23% { rotate: .6deg }
+  38% { rotate: 1.7deg }
+  52% { rotate: -.4deg }
+  61% { rotate: -1.8deg }
+  79% { rotate: 1.1deg }
+  90% { rotate: -.7deg }
+}
+@keyframes city-drift {
+  0%, 100% { translate: 0 0 }
+  17% { translate: .012em -.02em }
+  34% { translate: -.018em .008em }
+  49% { translate: .006em .022em }
+  68% { translate: -.01em -.015em }
+  84% { translate: .02em .004em }
 }
 /* Once a city is chosen the others dim while the page fades. */
 .cities-list.picked .city-row { transition: opacity .35s var(--ease) }
