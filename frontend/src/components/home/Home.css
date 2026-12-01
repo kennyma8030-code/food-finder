@@ -8,11 +8,25 @@
 
 /* ---- First screen: title and search over the wall ---- */
 
-/* The ground thins out over the last quarter, so the map behind comes up
-   through it and the title's screen has no hard edge where the cities' begins. */
+/* The ground is a veil, not a wall: the map behind comes up through it, and
+   the veil thins out over the last quarter so the title's screen has no hard
+   edge where the cities' begins. */
 .hero {
   position: relative; height: 100vh; height: 100svh; min-height: 640px; overflow: hidden;
-  background: linear-gradient(to bottom, var(--ground) 0, var(--ground) 72%, transparent 100%);
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--ground) 80%, transparent) 0,
+    color-mix(in srgb, var(--ground) 72%, transparent) 60%,
+    transparent 100%
+  );
+}
+/* A soft blur of the map under the veil, feathered out toward the bottom
+   edge so it, too, leaves no line. Behind the wall and the title. */
+.hero::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 55%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0, #000 55%, transparent 100%);
 }
 
 /* The wall fades out toward the middle, so the title is always readable. */
@@ -77,7 +91,7 @@
   font-family: var(--display); font-weight: 800; font-size: clamp(64px, 12vw, 168px); line-height: .9; letter-spacing: -.04em;
 }
 .hero-title span { color: var(--accent-ink) }
-.hero-tag { max-width: 480px; font-size: 18px; font-weight: 500; color: var(--ink-2) }
+.hero-tag { max-width: 480px; font-family: var(--serif); font-style: italic; font-size: 20px; font-weight: 400; line-height: 1.35; color: var(--ink-2) }
 .hero-search { width: min(620px, 100%); min-height: 68px; margin-top: 10px; pointer-events: auto }
 
 .hero-cue {
@@ -101,6 +115,10 @@
 .cities-wash {
   position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(90deg, var(--wash1) 0, var(--wash2) 30%, var(--wash0) 60%);
+  /* Faded in over the top edge, where the hero above has thinned to bare map:
+     a wash that began at full strength would show as a line across the page. */
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 clamp(140px, 24vh, 260px));
+  mask-image: linear-gradient(to bottom, transparent 0, #000 clamp(140px, 24vh, 260px));
 }
 /* The wordmark on the left and the theme switch on the right, over the map. */
 .cities-bar {

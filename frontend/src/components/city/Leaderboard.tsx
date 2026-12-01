@@ -202,7 +202,7 @@ export function Leaderboard({ route, go, scope, facets, ranking, search, inZone,
 
           </div>
           <div className="rail-foot">
-            <span className="wordmark">{BRAND.first} <span>{BRAND.second}</span></span>
+            <span className="wordmark">{BRAND.first}<span>{BRAND.second}</span></span>
             <ThemeButton theme={theme} onFlip={onTheme} />
           </div>
         </div>

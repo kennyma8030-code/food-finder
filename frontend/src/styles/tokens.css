@@ -115,12 +115,14 @@
   --map-road: var(--road);          /* the major roads */
   --map-road-2: var(--road2);       /* the rest */
 
-  /* Bricolage for headings, names, numbers and the wordmark; Instrument Sans
-     for everything else, never lighter than 500, the lightest the mockups
-     use and the lightest index.html loads; Inter only on the map, which
-     draws its own labels. */
+  /* Bricolage for headings, names, numbers and the wordmark; Inter for
+     everything else, never lighter than 500, the lightest the mockups use
+     and the lightest main.tsx loads; Fraunces for the tagline alone, the one
+     line that is set as a sentence of its own. The map draws its own Inter
+     labels. */
   --display: "Bricolage Grotesque", Inter, system-ui, sans-serif;
-  --body: "Instrument Sans", Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --body: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --serif: "Fraunces Variable", Fraunces, Georgia, "Times New Roman", serif;
   --warm: var(--body);
   --map-face: Inter, system-ui, sans-serif;
 

@@ -9,7 +9,7 @@ body {
   margin: 0;
   background: var(--ground);
   color: var(--ink);
-  /* 500: the lightest Instrument Sans the page loads (styles/tokens.css). */
+  /* 500: the lightest Inter the page loads (styles/tokens.css). */
   font: 500 15px/1.45 var(--body);
   -webkit-font-smoothing: antialiased;
 }

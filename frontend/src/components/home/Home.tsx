@@ -292,7 +292,7 @@ export function Home({ cities, pool, citiesError, active, onActive, onOpen, onPl
         </div>
         <div className="hero-front">
           <h1 className="hero-title">
-            {BRAND.first} <span>{BRAND.second}</span>
+            {BRAND.first}<span>{BRAND.second}</span>
           </h1>
           <p className="hero-tag">{TAGLINE}</p>
           <div className="hero-search">
@@ -316,7 +316,7 @@ export function Home({ cities, pool, citiesError, active, onActive, onOpen, onPl
       <section className="cities" ref={list} aria-label="Cities">
         <div className="cities-wash" aria-hidden="true" />
         <div className="cities-bar">
-          <span className="wordmark">{BRAND.first} <span>{BRAND.second}</span></span>
+          <span className="wordmark">{BRAND.first}<span>{BRAND.second}</span></span>
           <ThemeButton theme={theme} onFlip={onTheme} />
         </div>
         <div className="cities-list">
