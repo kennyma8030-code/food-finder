@@ -30,6 +30,10 @@
   --line: rgba(230, 228, 222, .12);
   --line2: rgba(230, 228, 222, .24);
   --accent: #D43D0A;
+  /* The accent as thin text or a small icon. On a dark panel the same hex
+     looks darker in a thin stroke than it does as a filled button, so it is
+     a step brighter here to read as the button's orange. */
+  --accent-text: #F0500F;
   --tint: rgba(255, 122, 69, .3);
   --shadow: 0 24px 70px rgba(0, 0, 0, .55);
   --lift: 0 0 0 1px rgba(230, 228, 222, .07), 0 8px 20px -8px rgba(0, 0, 0, .5);
@@ -72,6 +76,7 @@
   --line: rgba(21, 23, 26, .1);
   --line2: rgba(21, 23, 26, .2);
   --accent: #D43D0A;
+  --accent-text: #D43D0A;
   --tint: #FFD3C0;
   --shadow: 0 24px 70px rgba(21, 23, 26, .22);
   --lift: 0 0 0 1px rgba(74, 45, 25, .06), 0 10px 24px -8px rgba(74, 45, 25, .16);
