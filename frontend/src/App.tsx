@@ -23,6 +23,7 @@ import { useViewport } from "./hooks/useViewport";
 import { useWall } from "./hooks/useWall";
 import { cityLineup, cityView, pinBounds } from "./lib/cities";
 import { plural } from "./lib/format";
+import { isRankable, pct } from "./lib/rating";
 import { BOARD, SHEET, SHEET_PEEK, cityLayout, mapCover, mapSides, type Edges } from "./lib/layout";
 import { PIN_LIMIT } from "./lib/paging";
 import { commentTotal } from "./lib/results";
@@ -186,7 +187,7 @@ export default function App() {
   const pointedRow = rowOf(pointed);
   const pointedPin: MapPin | null = useMemo(
     () => (inCity && pointedRow?.location
-      ? { key: pointedRow.entity_key, rank: null, name: pointedRow.name, lat: pointedRow.location.lat, lng: pointedRow.location.lng, label: pointedRow.name }
+      ? { key: pointedRow.entity_key, rank: null, name: pointedRow.name, lat: pointedRow.location.lat, lng: pointedRow.location.lng, label: pointedRow.name, pct: pointedRow.rating && isRankable(pointedRow.rating) && pointedRow.rating.pct_pos != null ? pct(pointedRow.rating.pct_pos) : null }
       : null),
     [inCity, pointedRow],
   );
@@ -198,6 +199,8 @@ export default function App() {
         return { key: c.subreddit, rank: null, name: c.name, lat, lng, label: c.board ? `Open ${c.name}` : `${c.name}, coming soon` };
       });
     }
+    // What colours a row's pin: its percentage, or null with too few voices.
+    const shade = (i: { rating?: LedgerItem["rating"] }) => (i.rating && isRankable(i.rating) && i.rating.pct_pos != null ? pct(i.rating.pct_pos) : null);
     // A row's own words, for a pin whose row has been read.
     const said = (i: LedgerItem, rank: number) => {
       const m = rowMetric(route.sort, i);
@@ -209,21 +212,22 @@ export default function App() {
         ? [{ key: i.entity_key, rank: n + 1, name: i.name, lat: i.location.lat, lng: i.location.lng, label: `${n + 1}. ${i.name}, ${plural(i.people, "person", "people")}` }]
         : []))
       : ranking.pool
-        ? ranking.pool.map(([rank, k, name, lat, lng]) => {
+        ? ranking.pool.map(([rank, k, name, lat, lng, percent]) => {
+          const shown = percent ?? null;
           // A pool held over from the last list (or ahead of its rows) keeps
           // the map full but says no number: its positions are another list's.
-          if (!ranking.poolNumbered) return { key: k, rank, name, lat, lng, label: name };
+          if (!ranking.poolNumbered) return { key: k, rank, name, lat, lng, label: name, pct: shown };
           const row = ranking.items[places.get(k) ?? -1];
-          return { key: k, rank, name, lat, lng, label: row ? said(row, rank) : `${rank}. ${name}` };
+          return { key: k, rank, name, lat, lng, label: row ? said(row, rank) : `${rank}. ${name}`, pct: shown };
         })
         // The places did not come (or have not yet): the rows read so far.
         : ranking.items.slice(0, PIN_LIMIT).flatMap((i, n) => (i.location
-          ? [{ key: i.entity_key, rank: n + 1, name: i.name, lat: i.location.lat, lng: i.location.lng, label: said(i, n + 1) }]
+          ? [{ key: i.entity_key, rank: n + 1, name: i.name, lat: i.location.lat, lng: i.location.lng, label: said(i, n + 1), pct: shade(i) }]
           : []));
     // A place opened from search, or from further down than the map is
     // given, has no pin of its own, but is still somewhere.
     if (item?.location && !out.some((p) => p.key === item.entity_key)) {
-      out.push({ key: item.entity_key, rank: null, name: item.name, lat: item.location.lat, lng: item.location.lng, label: item.name });
+      out.push({ key: item.entity_key, rank: null, name: item.name, lat: item.location.lat, lng: item.location.lng, label: item.name, pct: shade(item) });
     }
     return out;
   }, [inCity, cities.data, searching, hits, ranking.pool, ranking.poolNumbered, ranking.items, places, route.sort, item]);
@@ -390,7 +394,7 @@ export default function App() {
 
   return (
     <>
-      <div className="map-stage">
+      <div className="map-stage" style={averages as CSSProperties}>
         <MapView
           target={target} padding={padding} pins={pins} extra={pointedPin} dots={dots} hot={lit} selected={key} live={inCity}
           thin={inCity && !searching} theme={theme} cover={cover} onLook={listing && !key ? onLook : undefined}

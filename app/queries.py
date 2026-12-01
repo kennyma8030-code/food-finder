@@ -843,6 +843,24 @@ def city_averages(conn, fetch_all):
         return []
 
 
+def pin_percents(conn, sub, keys, fetch_all):
+    """{entity_key: percent positive, 0 to 100} for the places of `sub`
+    among `keys` with enough voices to show a percentage: what the map
+    colours a pin by. Empty while the rating's views are missing, so the
+    pins still come, uncoloured."""
+    if not keys:
+        return {}
+    try:
+        rows = fetch_all(conn, """
+            select entity_key, pct_pos from entity_rating
+            where subreddit = %s and entity_key = any(%s) and rankable and pct_pos is not null
+        """, (sub, list(keys)))
+    except RATING_MISSING:
+        conn.rollback()
+        return {}
+    return {r["entity_key"]: round(float(r["pct_pos"]) * 100) for r in rows}
+
+
 # ---------------------------------------------------------------------------
 # The ledger: rankings over a rolling window, for the React frontend.
 #

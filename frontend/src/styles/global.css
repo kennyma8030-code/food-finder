@@ -102,8 +102,9 @@ a:hover { color: var(--ink) }
    the city's own (--avg-overall, set on the city's layer by App.tsx), or
    one category's where the element names it, and 70 where none is known.
    After the components' own colours, so it wins; --q-l is the theme's
-   lightness. .q colours text and .q-bar fills a bar with the same colour. */
-.q.q, .q-bar.q-bar {
+   lightness. .q colours text, .q-bar fills a bar with the same colour, and
+   .q-pin hands it to a map pin (map/map.css). */
+.q.q, .q-bar.q-bar, .pin.q-pin {
   --q-avg: var(--avg-overall, 70);
   --q-floor: max(0, var(--q-avg) - 30);
   --q-low: clamp(0, (var(--q) - var(--q-floor)) / (var(--q-avg) - var(--q-floor)), 1);

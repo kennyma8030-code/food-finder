@@ -7,10 +7,11 @@ export type Flaw = AspectKey;
 /** A row of /api/names: [key, name|null, cuisine, borough, mentions, aliases|null, flags].
  *  name is null when it is just the key in title case; flags: 1 chain, 2 closed. */
 export type NameRow = [string, string | null, string | null, string | null, number, string[] | null, number];
-/** A row of /api/ledger/pins and /api/boards/pins: [position, key, name, lat, lng].
+/** A row of /api/ledger/pins and /api/boards/pins: [position, key, name, lat, lng, percent].
+ *  percent is the place's percent positive, or null with too few voices (absent from an older API).
  *  position is the place's number in the list, counted over every place of
  *  it, with coordinates or without. */
-export type PinRow = [number, string, string, number, number];
+export type PinRow = [number, string, string, number, number, (number | null)?];
 /** The API's mention orderings: score is Reddit upvotes, the others are post time. */
 export type CommentSort = "score" | "recent" | "oldest";
 /** Which scoring ranks the ledger: v1 is the original, v2 the new one

@@ -14,18 +14,17 @@ import "./map.css";
 
 setWorkerUrl(workerUrl);
 
-/** The classic teardrop with an upvote arrow in its bulb, tip on the bottom
- *  edge of the button: the marker is anchored there, so the tip is the
- *  coordinate. The fill is one gradient, defined once for the page (PIN_DEFS)
- *  and shared by every pin, so adding and removing pins cannot break it.
- *  The arrow is drawn here: a triangle head on a square stem. */
+/** The classic teardrop, tip on the bottom edge of the button: the marker
+ *  is anchored there, so the tip is the coordinate. A place's pin is filled
+ *  with the colour of its percentage (map.css); one with no percentage to
+ *  show keeps the orange gradient, defined once for the page (PIN_DEFS) and
+ *  shared by every pin, so adding and removing pins cannot break it. */
 const TEARDROP = "M14 34.5C14 34.5 1.5 22 1.5 13.5a12.5 12.5 0 0 1 25 0C26.5 22 14 34.5 14 34.5z";
 const PIN_SVG =
   '<svg class="pin-shape" width="28" height="36" viewBox="0 0 28 36" aria-hidden="true">' +
   `<path class="pin-halo" d="${TEARDROP}"/>` +
   `<path class="pin-body" d="${TEARDROP}"/>` +
-  '<ellipse class="pin-shine" cx="9.2" cy="8.4" rx="4.6" ry="3" transform="rotate(-35 9.2 8.4)"/>' +
-  '<path class="pin-arrow" d="M14 6.6L20.4 13.2H16.5V19.4H11.5V13.2H7.6Z"/></svg>';
+  '<ellipse class="pin-shine" cx="9.2" cy="8.4" rx="4.6" ry="3" transform="rotate(-35 9.2 8.4)"/></svg>';
 const PIN_DEFS =
   '<svg id="pin-defs" width="0" height="0" style="position:absolute" aria-hidden="true"><defs>' +
   '<linearGradient id="pin-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF4500"/><stop offset="1" stop-color="#D93A00"/></linearGradient>' +
@@ -42,6 +41,10 @@ export interface MapPin {
   lng: number;
   /** What a screen reader says for it: the row's own words. */
   label: string;
+  /** The place's percent positive, which colours the pin; null for a place
+   *  with too few voices, drawn grey; absent for a pin that is not a rated
+   *  place at all (a city), drawn in the accent. */
+  pct?: number | null;
 }
 
 /** Where the camera should be. `id` names the view: the map moves when it
@@ -139,6 +142,10 @@ function drawPin(m: MapLibre, markers: Map<string, Drawn>, handlers: Handlers, p
   d.tag.textContent = p.name;
   d.el.setAttribute("aria-label", p.label);
   d.el.classList.toggle("small", small);
+  d.el.classList.toggle("q-pin", p.pct != null);
+  d.el.classList.toggle("unrated", p.pct === null);
+  if (p.pct != null) d.el.style.setProperty("--q", String(p.pct));
+  else d.el.style.removeProperty("--q");
   // The whole pins are the ones a keyboard walks; a small one is still
   // opened by a click, and its place is a row of the list.
   d.el.tabIndex = small ? -1 : 0;

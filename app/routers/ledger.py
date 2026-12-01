@@ -156,10 +156,12 @@ def ledger(
 PIN_POOL = 3000
 
 
-def _pins(sub, placed):
+def _pins(conn, sub, placed):
     """queries.ledger_top or board_top rows as the compact rows the map
-    reads: [position, key, name, lat, lng], for the places with coordinates
-    (app/geo.py), pinned where a ledger row is.
+    reads: [position, key, name, lat, lng, percent], for the places with
+    coordinates (app/geo.py), pinned where a ledger row is. percent is the
+    place's percent positive, which the map colours its pin by, or null for
+    a place with too few voices to show one.
 
     Cached by the browser no more than the rows are (they say nothing, so
     not at all): the map numbers the pins against the rows it was given with
@@ -172,6 +174,9 @@ def _pins(sub, placed):
             rows.append([position, r["entity_key"],
                          display_name(r["official_name"], r["entity_key"]),
                          places[0]["lat"], places[0]["lng"]])
+    percents = queries.pin_percents(conn, sub, [row[1] for row in rows], fetch_all)
+    for row in rows:
+        row.append(percents.get(row[1]))
     return JSONResponse(rows)
 
 
@@ -210,7 +215,7 @@ def ledger_pins(
                             detail="an aspect cannot be both a need and a flaw")
     within, _ = checked_box(sub, bbox)
     topic = (topic or "").strip() or None
-    return _pins(sub, queries.ledger_top(conn, sub, category, window, cuisine, borough,
+    return _pins(conn, sub, queries.ledger_top(conn, sub, category, window, cuisine, borough,
                                          needs, flaws, PIN_POOL, fetch_all, fetch_value,
                                          algo=algo, topic=topic, within=within))
 
@@ -341,7 +346,7 @@ def board_pins(
     """The first 3,000 places of the board /api/boards gives for the same
     filters, for the map, as /api/ledger/pins gives a ledger list's:
 
-        [position, key, name, lat, lng]
+        [position, key, name, lat, lng, percent]
 
     With `bbox`, the area's places, numbered within it, as /api/ledger/pins.
     503 until scoring.sql has built the rating, as the board is.
@@ -350,7 +355,7 @@ def board_pins(
     placed = rating_only(conn, lambda: queries.board_top(conn, sub, board, cuisine, borough,
                                                          PIN_POOL, fetch_all, fetch_value,
                                                          within=within))
-    return _pins(sub, placed)
+    return _pins(conn, sub, placed)
 
 
 # What a place with category voices and no overall one reports overall.
