@@ -63,8 +63,8 @@ export const CUISINE_ICON: Record<CuisineKind, string> = {
   coffee: '<path d="M2.6 4.5h8.8v5.3a3.4 3.4 0 0 1-3.4 3.4H6a3.4 3.4 0 0 1-3.4-3.4z"/><path fill-rule="evenodd" d="M11 5.4h1.4a2.4 2.4 0 0 1 0 4.8H11zm1.1 1.3v2.2h.3a1.1 1.1 0 0 0 0-2.2z"/>',
   // A cupcake with a cherry.
   bakery: '<circle cx="8" cy="2.4" r="1.2"/><path d="M3.2 8.2a4.8 4.6 0 0 1 9.6 0z"/><path d="M3.8 9.4h8.4l-1.1 5H4.9z"/>',
-  // Bow-tie pasta.
-  italian: '<path d="M1.6 3.6L7 8l-5.4 4.4zM14.4 3.6L9 8l5.4 4.4z"/><rect x="6.3" y="6.2" width="3.4" height="3.6" rx=".6"/>',
+  // Spaghetti wound on a fork: the tines above, three turns of pasta, a loose strand, the handle below.
+  italian: '<rect x="5.400" y=".800" width="1.100" height="4" rx=".5"/><rect x="7.450" y=".800" width="1.100" height="4" rx=".5"/><rect x="9.500" y=".800" width="1.100" height="4" rx=".5"/><g transform="rotate(-8 8 7.800)"><rect x="3.800" y="5.200" width="8.400" height="1.500" rx=".75"/><rect x="2.900" y="7.100" width="10.200" height="1.500" rx=".75"/><rect x="3.800" y="9" width="8.400" height="1.500" rx=".75"/></g><path d="M12.300 9.600c1.400.6 1.600 2 .5 3.300" fill="none" stroke="currentColor" stroke-width="1.100" stroke-linecap="round"/><rect x="7.200" y="10.800" width="1.600" height="4.600" rx=".8"/>',
   // A wine glass.
   european: '<path d="M4.2 1.8h7.6c.2 4-1.3 6.6-3.8 6.6S4 5.800 4.200 1.800z"/><rect x="7.300" y="8" width="1.400" height="4.600"/><rect x="4.800" y="12.400" width="6.400" height="1.600" rx=".5"/>',
   // An olive on its sprig: the fruit with its pit hole, and a leaf.
@@ -73,18 +73,18 @@ export const CUISINE_ICON: Record<CuisineKind, string> = {
   pizza: '<path d="M1.300 3.900a14 14 0 0 1 13.400 0l-.9 1.900a12 12 0 0 0-11.600 0z"/><path fill-rule="evenodd" d="M3.300 7a10.500 10.500 0 0 1 9.400 0L8 15.400zM6.500 7.700a1.100 1.100 0 1 0 0 2.200 1.100 1.100 0 0 0 0-2.200zm3.300.900a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM8 11a.9.900 0 1 0 0 1.800.9.900 0 0 0 0-1.800z"/>',
   // A chili pepper: a curved pod tapering to a point, under its stalk.
   latin: '<path d="M9 4.600c2.800-.7 5.200.9 5.200 3.600 0 3.900-5 6.400-12 5.900 4.600-1.200 7-3.200 7-5.800 0-1.200-.5-2.500-.2-3.700z"/><path d="M11.300 4c-.1-1.400.5-2.300 1.700-2.700" fill="none" stroke="currentColor" stroke-width="1.400" stroke-linecap="round"/>',
-  // A sandwich: two flat slices and what is between them.
-  sandwich: '<path d="M2 5.400a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v1.200H2z"/><rect x="2.600" y="7.400" width="10.800" height="1.500"/><path d="M2 9.800h12V11a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z"/>',
+  // A sub: a long roll lying at a slant, split, with its filling ruffled out along the cut.
+  sandwich: '<g transform="rotate(-24 8 8)"><path d="M.4 7.300a3 3 0 0 1 3-3h9.200a3 3 0 0 1 3 3z"/><circle cx="2.400" cy="8.500" r="1.100"/><circle cx="4.650" cy="8.500" r="1.100"/><circle cx="6.900" cy="8.500" r="1.100"/><circle cx="9.150" cy="8.500" r="1.100"/><circle cx="11.400" cy="8.500" r="1.100"/><circle cx="13.600" cy="8.500" r="1.100"/><path d="M.5 10.100h15a2.900 2.900 0 0 1-2.900 2.300H3.400A2.900 2.900 0 0 1 .5 10.100z"/></g>',
   // A hot stone pot with its lid.
   korean: '<rect x="7.100" y="2.600" width="1.800" height="1.600" rx=".4"/><rect x="3.600" y="4.600" width="8.800" height="1.300" rx=".5"/><path d="M3 6.800h10v3a4.200 4.200 0 0 1-4.200 4.200H7.200A4.200 4.200 0 0 1 3 9.800z"/><rect x="1" y="7.300" width="1.700" height="1.500" rx=".4"/><rect x="13.300" y="7.300" width="1.700" height="1.500" rx=".4"/>',
   // A cocktail glass.
   bar: '<path d="M2.200 2.400h11.600L8 8.800z"/><rect x="7.400" y="8" width="1.200" height="4.600"/><rect x="5" y="12.400" width="6" height="1.500" rx=".5"/>',
   // A bowl of curry, steaming.
   indian: '<path d="M1.800 8.800h12.400a6.200 5 0 0 1-4.200 4.700v.9H6v-.9a6.200 5 0 0 1-4.200-4.700z"/><path d="M5.800 6.800c-1.300-1.500 1.300-2.500 0-4.200M10.200 6.800c-1.300-1.500 1.300-2.500 0-4.200" fill="none" stroke="currentColor" stroke-width="1.300" stroke-linecap="round"/>',
-  // A burger: a domed bun, the patty, the bun's foot.
-  burger: '<path d="M2 6.800a6 4.600 0 0 1 12 0z"/><rect x="1.600" y="7.800" width="12.800" height="2" rx=".8"/><path d="M2.400 10.800h11.200v.6a2 2 0 0 1-2 2H4.400a2 2 0 0 1-2-2z"/>',
-  // A flame, for the grill.
-  steak: '<path d="M8 1.400c.6 2.500 4 4.100 4 7.800A4 4 0 0 1 8 13.400a4 4 0 0 1-4-4.200c0-1.600.8-2.700 1.700-3.500.3 1 .8 1.700 1.500 1.900C6.800 5.400 7.200 3.100 8 1.400z"/>',
+  // A burger: the domed bun, a ruffle of lettuce, a slice of tomato, the patty, the bun's foot.
+  burger: '<path d="M2.200 5.800a5.800 4.200 0 0 1 11.600 0z"/><path d="M1.400 7.200q1.100-1 2.200 0t2.200 0 2.200 0 2.200 0 2.200 0 2.200 0v.9q-1.100 1-2.200 0t-2.200 0-2.200 0-2.200 0-2.200 0-2.200 0z"/><rect x="2.400" y="9.300" width="11.200" height="1" rx=".5"/><rect x="1.800" y="10.900" width="12.400" height="1.800" rx=".8"/><path d="M2.400 13.300h11.200v.3a1.600 1.600 0 0 1-1.600 1.600H4a1.600 1.600 0 0 1-1.600-1.600z"/>',
+  // A steak: the cut, its round bone, and a seam of fat.
+  steak: '<path fill-rule="evenodd" d="M5 2.600c2.800-1.300 6.400-.6 8.400 1.700 1.800 2.100 1.900 5 .5 7.100-1.300 2-3.700 2.800-5.800 2.300-1.700-.4-2.500-1.600-4-2.400C2.400 10.400 1.500 8.800 1.700 6.800c.2-1.900 1.500-3.400 3.300-4.200zM5.600 5a1.500 1.500 0 1 0 0 3 1.500 1.500 0 0 0 0-3zM9.700 4.600l-.5.900c1.500.8 2.300 2.300 1.900 4-.2 1-.9 1.800-1.900 2.300l.4.900c1.300-.6 2.200-1.700 2.500-3 .5-2.100-.5-4.100-2.400-5.100z"/>',
   // A fish.
   seafood: '<path fill-rule="evenodd" d="M1.200 8c2-3 4.700-4.300 7.300-4.300 2 0 3.700.9 4.700 2.300l1.800-1.600v7.200L13.200 10c-1 1.400-2.700 2.300-4.700 2.300-2.600 0-5.300-1.300-7.300-4.300zm3.800-1.500a.9.900 0 1 0 0 1.800.9.900 0 0 0 0-1.800z"/>',
   // A drumstick.
