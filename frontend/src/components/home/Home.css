@@ -153,7 +153,7 @@
 .city-name[aria-pressed="true"] {
   position: relative; z-index: 1; color: var(--ink); scale: 1.42;
 }
-.city-name svg { flex-shrink: 0; width: .62em; height: .62em; color: var(--accent) }
+.city-name svg { flex-shrink: 0; width: .62em; height: .62em; color: inherit }
 /* Once a city is chosen the others dim while the page fades. */
 .cities-list.picked .city-row { transition: opacity .35s var(--ease) }
 .cities-list.picked .city-row:not(.picked) { opacity: .4 }
