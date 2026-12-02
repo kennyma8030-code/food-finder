@@ -23,7 +23,7 @@
 }
 /* The icon of the place's kind of cuisine, white on the disc's colour. A
    small pin is too small to hold one, so it shows only when whole or lit. */
-.pin-icon { width: 13px; height: 13px; fill: #fff }
+.pin-icon { width: 14px; height: 14px; color: #fff; fill: currentColor }
 .pin.small:not(.on) .pin-icon { display: none }
 /* A rated place's pin takes the colour of its percentage (styles/global.css
    .q-pin, against the city's average), at one lightness in both themes so
