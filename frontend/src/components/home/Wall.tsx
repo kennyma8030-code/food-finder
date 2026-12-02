@@ -7,9 +7,9 @@ import { wallColumns, type WallCard, type WallColumn } from "../../lib/wall";
 // enough columns that the wall covers the screen from edge to edge. The
 // sizes are in Home.css.
 const LAYERS = [
-  { depth: "far", columns: 12, per: 12, base: 150, step: 9 },
-  { depth: "mid", columns: 7, per: 9, base: 95, step: 8 },
-  { depth: "near", columns: 4, per: 6, base: 58, step: 7 },
+  { depth: "far", columns: 8, per: 7, base: 150, step: 11 },
+  { depth: "mid", columns: 6, per: 8, base: 95, step: 9 },
+  { depth: "near", columns: 3, per: 6, base: 58, step: 8 },
 ] as const;
 
 function Card({ card }: { card: WallCard }) {

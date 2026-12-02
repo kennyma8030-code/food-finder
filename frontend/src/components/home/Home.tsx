@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { City } from "../../api/types";
 import type { WallCard } from "../../lib/wall";
-import { BRAND, TAGLINE } from "../../brand";
+import { TAGLINE } from "../../brand";
+import { Brand } from "../Brand";
 import { cityLineup, type LineupCity } from "../../lib/cities";
 import { countWord } from "../../lib/format";
 import { stepIndex, wheelGestures } from "../../lib/gesture";
@@ -300,7 +301,7 @@ export function Home({ cities, pool, citiesError, active, onActive, onOpen, onPl
         </div>
         <div className="hero-front">
           <h1 className="hero-title">
-            {BRAND.first}<span>{BRAND.second}</span>
+            <Brand />
           </h1>
           <p className="hero-tag">{TAGLINE}</p>
           <div className="hero-search">
@@ -323,7 +324,7 @@ export function Home({ cities, pool, citiesError, active, onActive, onOpen, onPl
 
       <section className="cities" ref={list} aria-label="Cities">
         <div className="cities-bar">
-          <span className="wordmark">{BRAND.first}<span>{BRAND.second}</span></span>
+          <span className="wordmark"><Brand /></span>
           <ThemeButton theme={theme} onFlip={onTheme} />
         </div>
         <div className={picked ? "cities-list picked" : "cities-list"}>

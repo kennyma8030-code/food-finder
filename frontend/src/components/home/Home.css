@@ -28,7 +28,7 @@
    leaves at its own speed as --p grows, the near one fastest. */
 .wall-layer { position: absolute; inset: 0; display: flex; will-change: transform, filter }
 .wall-layer.far {
-  --s: .55; justify-content: space-around;
+  --s: .74; justify-content: space-around;
   transform: translateY(calc(var(--p) * -600px)); opacity: calc(1 - var(--p));
   filter: blur(calc(var(--p) * 10px));
 }

@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState } from "react";
 import type { Facets, LedgerItem, Need, WindowDays } from "../../api/types";
-import { BRAND } from "../../brand";
+import { Brand } from "../Brand";
 import type { RowHover } from "../../hooks/useHoverPreview";
 import type { Ranking } from "../../hooks/useRanking";
 import type { SearchState } from "../../hooks/useSearch";
@@ -203,7 +203,7 @@ export function Leaderboard({ route, go, scope, facets, ranking, search, inZone,
 
           </div>
           <div className="rail-foot">
-            <span className="wordmark">{BRAND.first}<span>{BRAND.second}</span></span>
+            <span className="wordmark"><Brand /></span>
             <ThemeButton theme={theme} onFlip={onTheme} />
           </div>
         </div>
