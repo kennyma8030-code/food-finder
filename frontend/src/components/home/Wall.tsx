@@ -2,12 +2,14 @@ import { memo, useMemo } from "react";
 import { wallColumns, type WallCard, type WallColumn } from "../../lib/wall";
 
 // Three depths, far to near: how many columns, cards in each, and seconds
-// for a loop (a base, and a step that staggers the columns). Far is small,
-// faint and slow; near is large, sharp and fast. The sizes are in Home.css.
+// for a loop (a base, and a step that staggers the columns). Far is small
+// and slow; near is large and fast. Every card is solid, and there are
+// enough columns that the wall covers the screen from edge to edge. The
+// sizes are in Home.css.
 const LAYERS = [
-  { depth: "far", columns: 7, per: 9, base: 150, step: 14 },
-  { depth: "mid", columns: 4, per: 7, base: 95, step: 11 },
-  { depth: "near", columns: 2, per: 5, base: 58, step: 9 },
+  { depth: "far", columns: 12, per: 12, base: 150, step: 9 },
+  { depth: "mid", columns: 7, per: 9, base: 95, step: 8 },
+  { depth: "near", columns: 4, per: 6, base: 58, step: 7 },
 ] as const;
 
 function Card({ card }: { card: WallCard }) {

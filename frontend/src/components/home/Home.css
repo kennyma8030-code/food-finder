@@ -17,11 +17,10 @@
   background: linear-gradient(to bottom, var(--veil) 0, var(--veil) 72%, transparent 100%);
 }
 
-/* The wall fades out toward the middle, so the title is always readable. */
+/* The wall covers the whole screen; the title keeps its own solid backdrop
+   (.hero-front::before), so it stays readable over it. */
 .wall {
-  position: absolute; inset: 0; opacity: 0; transition: opacity 1.2s ease;
-  -webkit-mask-image: radial-gradient(ellipse 48% 44% at 50% 46%, transparent 0, transparent 52%, #000 100%);
-  mask-image: radial-gradient(ellipse 48% 44% at 50% 46%, transparent 0, transparent 52%, #000 100%);
+  position: absolute; inset: 0; overflow: hidden; opacity: 0; transition: opacity 1.2s ease;
 }
 .wall.ready { opacity: 1 }
 
@@ -30,16 +29,16 @@
 .wall-layer { position: absolute; inset: 0; display: flex; will-change: transform, filter }
 .wall-layer.far {
   --s: .55; justify-content: space-around;
-  transform: translateY(calc(var(--p) * -600px)); opacity: calc(.45 * (1 - var(--p)));
-  filter: blur(calc(1.2px + var(--p) * 10px));
+  transform: translateY(calc(var(--p) * -600px)); opacity: calc(1 - var(--p));
+  filter: blur(calc(var(--p) * 10px));
 }
 .wall-layer.mid {
-  --s: .8; justify-content: space-between; padding: 0 3%;
-  transform: translateY(calc(var(--p) * -1100px)); opacity: calc(.8 * (1 - var(--p)));
+  --s: .8; justify-content: space-between; padding: 0 2%;
+  transform: translateY(calc(var(--p) * -1100px)); opacity: calc(1 - var(--p));
   filter: blur(calc(var(--p) * 14px));
 }
 .wall-layer.near {
-  --s: 1.25; justify-content: space-between; padding: 0 9%;
+  --s: 1.25; justify-content: space-between; padding: 0 6%;
   transform: translateY(calc(var(--p) * -1900px)); opacity: calc(1 - var(--p));
   filter: blur(calc(var(--p) * 20px));
 }
@@ -52,11 +51,11 @@
    hairline and lift, the name in the display face and the label in the
    accent's small capitals. */
 .wall-card {
-  width: calc(270px * var(--s)); padding: calc(18px * var(--s)); margin-bottom: calc(20px * var(--s));
+  width: calc(270px * var(--s)); padding: calc(18px * var(--s)); margin-bottom: calc(14px * var(--s));
   border-radius: calc(16px * var(--s)); background: var(--surface); border: 1px solid var(--line);
   box-shadow: var(--lift);
 }
-.wall-layer.near .wall-card { margin-bottom: calc(56px * var(--s)); box-shadow: var(--lift), var(--shadow-soft) }
+.wall-layer.near .wall-card { margin-bottom: calc(36px * var(--s)); box-shadow: var(--lift), var(--shadow-soft) }
 .wall-quote { font-size: calc(17px * var(--s)); font-weight: 500; line-height: 1.4 }
 .wall-sub { margin-top: calc(8px * var(--s)); font-size: calc(12px * var(--s)); font-weight: 600; color: var(--muted) }
 .wall-label {
