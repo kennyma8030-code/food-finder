@@ -10,14 +10,16 @@ import type { Theme } from "../lib/theme";
 import type { Edges } from "../lib/layout";
 import { ZONE_SETTLE_MS, moveWatch, visibleRect, type MapLook } from "../lib/zone";
 import { fontRequest, mapStyle } from "./style";
+import { CUISINE_ICON, type CuisineKind } from "../lib/cuisine";
 import "./map.css";
 
 setWorkerUrl(workerUrl);
 
-/** A pin is a plain disc centred on its place: the only thing it says is
- *  its colour, which is the place's percentage (map.css); one with no
- *  percentage to show is in the accent or grey. */
-const PIN_HTML = '<span class="pin-shape" aria-hidden="true"></span>';
+/** A pin is a disc centred on its place. Its colour is the place's
+ *  percentage (map.css); one with no percentage to show is in the accent or
+ *  grey. A restaurant's disc carries the icon of its kind of cuisine
+ *  (lib/cuisine.ts), drawn into the empty SVG here. */
+const PIN_HTML = '<span class="pin-shape" aria-hidden="true"><svg class="pin-icon" viewBox="0 0 16 16"></svg></span>';
 
 /** A place on the map, drawn as a pin. `rank` is its place in the list beside
  *  it and only decides which pin lies on top where two overlap; null is an
@@ -34,6 +36,9 @@ export interface MapPin {
    *  with too few voices, drawn grey; absent for a pin that is not a rated
    *  place at all (a city), drawn in the accent. */
   pct?: number | null;
+  /** The kind of cuisine whose icon the pin carries; absent for a pin with
+   *  none (a city). */
+  icon?: CuisineKind;
 }
 
 /** Where the camera should be. `id` names the view: the map moves when it
@@ -131,6 +136,12 @@ function drawPin(m: MapLibre, markers: Map<string, Drawn>, handlers: Handlers, p
   d.tag.textContent = p.name;
   d.el.setAttribute("aria-label", p.label);
   d.el.classList.toggle("small", small);
+  // The icon is redrawn only when the kind changes: the pins are gone over
+  // on every move of the map.
+  if (d.el.dataset.icon !== (p.icon ?? "")) {
+    d.el.dataset.icon = p.icon ?? "";
+    d.el.querySelector(".pin-icon")!.innerHTML = p.icon ? CUISINE_ICON[p.icon] : "";
+  }
   d.el.classList.toggle("q-pin", p.pct != null);
   d.el.classList.toggle("unrated", p.pct === null);
   if (p.pct != null) d.el.style.setProperty("--q", String(p.pct));

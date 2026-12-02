@@ -158,10 +158,11 @@ PIN_POOL = 3000
 
 def _pins(conn, sub, placed):
     """queries.ledger_top or board_top rows as the compact rows the map
-    reads: [position, key, name, lat, lng, percent], for the places with
-    coordinates (app/geo.py), pinned where a ledger row is. percent is the
-    place's percent positive, which the map colours its pin by, or null for
-    a place with too few voices to show one.
+    reads: [position, key, name, lat, lng, percent, cuisine], for the places
+    with coordinates (app/geo.py), pinned where a ledger row is. percent is
+    the place's percent positive, which the map colours its pin by, or null
+    for a place with too few voices to show one; cuisine is its cuisine
+    label, which the map picks the pin's icon by, or null.
 
     Cached by the browser no more than the rows are (they say nothing, so
     not at all): the map numbers the pins against the rows it was given with
@@ -174,9 +175,12 @@ def _pins(conn, sub, placed):
             rows.append([position, r["entity_key"],
                          display_name(r["official_name"], r["entity_key"]),
                          places[0]["lat"], places[0]["lng"]])
-    percents = queries.pin_percents(conn, sub, [row[1] for row in rows], fetch_all)
+    keys = [row[1] for row in rows]
+    percents = queries.pin_percents(conn, sub, keys, fetch_all)
+    cuisines = queries.pin_cuisines(conn, sub, keys, fetch_all)
     for row in rows:
         row.append(percents.get(row[1]))
+        row.append(cuisines.get(row[1]))
     return JSONResponse(rows)
 
 
@@ -346,7 +350,7 @@ def board_pins(
     """The first 3,000 places of the board /api/boards gives for the same
     filters, for the map, as /api/ledger/pins gives a ledger list's:
 
-        [position, key, name, lat, lng, percent]
+        [position, key, name, lat, lng, percent, cuisine]
 
     With `bbox`, the area's places, numbered within it, as /api/ledger/pins.
     503 until scoring.sql has built the rating, as the board is.

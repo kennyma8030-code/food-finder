@@ -861,6 +861,18 @@ def pin_percents(conn, sub, keys, fetch_all):
     return {r["entity_key"]: round(float(r["pct_pos"]) * 100) for r in rows}
 
 
+def pin_cuisines(conn, sub, keys, fetch_all):
+    """{entity_key: cuisine} for the places of `sub` among `keys` that have
+    one: what the map picks a pin's icon by."""
+    if not keys:
+        return {}
+    rows = fetch_all(conn, """
+        select entity_key, cuisine from entity_leaderboard
+        where subreddit = %s and entity_key = any(%s) and cuisine is not null
+    """, (sub, list(keys)))
+    return {r["entity_key"]: r["cuisine"] for r in rows}
+
+
 # ---------------------------------------------------------------------------
 # The ledger: rankings over a rolling window, for the React frontend.
 #
